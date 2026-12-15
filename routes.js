@@ -7,48 +7,77 @@ function campaign(){
  active=true
  music.scene(0)
  const c=s.course,last=c.last
- page('Разделы курса',`<p>119 уроков · 24 уровня · ${c.done.length} из ${Object.values(trials).flat().length} заданий решено</p>
- ${levels[last]?link('Продолжить · '+levels[last].title,'level',last):''}
+ page('Разделы курса',`<p>Прочитано ${c.read.length} из 119 уроков · 24 уровня · ${c.done.length} из ${Object.values(trials).flat().length} заданий решено</p>
+ <p>Выберите раздел и уровень. Читайте уроки по порядку и отмечайте их в конце страницы. После последнего откроется практика.</p>
+ ${levels[last]?b((unread(last).length?'Продолжить чтение · ':'К практике · ')+levels[last].title,"resumeLevel('"+last+"')",'primary'):b('Начать с первого уровня · Наруч ученика',"level('A1')",'primary')}
  <section class="branches">${Object.entries(branches).map(([k,[name,zone,npc]])=>{
  const parts=setFor(k),list=parts.flatMap(l=>trials[l])
  return `<button onclick="branch('${k}')">${face(npc)}<b>${name}</b><small>${zone}</small><small>${parts.length} ур. · ${list.filter(done).length}/${list.length} заданий</small>${meter(list)}</button>`
- }).join('')}</section><p>Задания составлены по сохранённым страницам курса. Это тренировка, без официальной оценки. Открытие урока не даёт XP.</p>`+b('Карта мира','world()'))
+ }).join('')}</section><p>Опыт начисляется за решение заданий. Чтение сохраняется отдельно.</p>`+b('Карта мира','world()'))
 }
 function branch(k){
  const [name,zone,npc,song]=branches[k]
  music.scene(song)
  page(name,face(npc)+'<h3>'+zone+'</h3><p>'+people[npc]+'</p>'+b('Все разделы','campaign()')+'<section style="clear:both">'+setFor(k).map(l=>{
- const list=trials[l]
- if(l==='A1')return b('A1 · Наруч ученика　'+braceProgress()+'/8 · Сюжетный квест','enterBrace()','row primary')
- return b(l+' · '+levels[l].title+'　'+list.filter(done).length+'/'+list.length,'level(\''+l+'\')','row')
+ const total=levels[l].sources.length,left=unread(l).length
+ const state=left?'Уроки · '+(total-left)+'/'+total:'Практика · '+trials[l].filter(done).length+'/'+trials[l].length
+ return b(l+' · '+levels[l].title+'　'+state,"level('"+l+"')",'row')
  }).join('')+'</section>')
+}
+function resumeLevel(l){
+ const key=unread(l)[0]
+ if(!key||l==='A1'&&!s.course.braceStarted)return level(l)
+ music.scene(l==='A3'?5:branches[l[0]][3])
+ lesson(l,key)
+}
+function lessonList(l){
+ const keys=levels[l].sources,first=unread(l)[0]
+ return keys.map((key,i)=>{
+  const raw=library.sources[key].title,title=raw.split(': ').slice(1).join(': ')||raw
+  const label=(key===first?'Читать → ':s.course.read.includes(key)?'✓ ':'')+(i+1)+'. '+esc(title)
+  return b(label,"lesson('"+l+"','"+key+"')",key===first?'row primary':'row paper')
+ }).join('')
+}
+function study(l){
+ const total=levels[l].sources.length,count=total-unread(l).length
+ page(levels[l].title,link('‹ '+branches[l[0]][0],'branch',l[0])+
+  '<h3>1. Уроки · '+count+' из '+total+'</h3><progress max="'+total+'" value="'+count+'"></progress>'+
+  '<p>В конце каждого урока нажмите «Прочитано». Если прервётесь, продолжим с первого непрочитанного урока.</p>'+
+  lessonList(l)+'<h3>2. Практика</h3><p>Задания откроются, когда вы отметите все уроки уровня.</p>')
+}
+function review(l){
+ return '<details><summary>✓ Все уроки прочитаны · Повторить материал</summary>'+lessonList(l)+'</details>'
 }
 function level(l){
  if(l==="A1")return enterBrace()
  s.course.last=l;save()
  const {title,sources}=levels[l],list=trials[l],k=l[0]
  music.scene(l==='A3'?5:branches[k][3])
+ if(unread(l).length)return study(l)
  const next=setFor(k)[setFor(k).indexOf(l)+1]
- page(title,link('‹ '+branches[k][0],'branch',k)+(l==='O1'?'<section class="talk">'+face(0)+'<div><b>Мира</b><p>Помоги разобрать три дела гильдии. Сначала отделим доставку от товара. Затем соберём заказ с трёх складов и проверим движения. Напоследок сверим отдельный отчёт за октябрь.</p></div></section>':'')+'<h3>Испытания · '+list.filter(done).length+'/'+list.length+'</h3>'+meter(list)+list.map(([id,key,,q],i)=>{
+ page(title,link('‹ '+branches[k][0],'branch',k)+(l==='O1'?'<section class="talk">'+face(0)+'<div><b>Мира</b><p>Помоги разобрать три дела гильдии. Сначала отделим доставку от товара. Затем соберём заказ с трёх складов и проверим движения. Напоследок сверим отдельный отчёт за октябрь.</p></div></section>':'')+'<h3>2. Практика · '+list.filter(done).length+'/'+list.length+'</h3>'+meter(list)+list.map(([id,key,,q],i)=>{
  const failed=s.course.history.filter(a=>a.id===id&&!a.ok).length
  return b((done(list[i])?'✓ ':'◆ ')+(i+1)+' · '+caseBook[id][0]+(failed>=2?'　↻ Повторить':''),"exercise('"+l+"',"+i+")",'row')
- }).join('')+(list.every(done)?'<h3>Испытания пройдены</h3>'+(l==='O1'?'<p>Мира · Все 16 холодильников отгружены. На третьем складе осталось пять, а себестоимость отгрузки составила 166 500 ₽. Можно закрывать накладную!</p>':'')+(next?link('Дальше · '+levels[next].title,'level',next):b('Выбрать раздел','campaign()')):'')+'<h3>Уроки курса</h3>'+sources.map(key=>{
- const title=library.sources[key].title.split(': ').slice(1).join(': ')||library.sources[key].title
- return b((s.course.read.includes(key)?'✓ ':'')+key+' · '+esc(title),"lesson('"+l+"','"+key+"')",'row paper')
- }).join(''))
+ }).join('')+(list.every(done)?'<h3>Испытания пройдены</h3>'+(l==='O1'?'<p>Мира · Все 16 холодильников отгружены. На третьем складе осталось пять, а себестоимость отгрузки составила 166 500 ₽. Можно закрывать накладную!</p>':'')+(next?link('Дальше · '+levels[next].title,'level',next):b('Выбрать раздел','campaign()')):'')+review(l))
 }
 function lesson(l,key,returnTo){
- const src=library.sources[key],idx=levels[l].sources.indexOf(key),next=levels[l].sources[idx+1]
- const controls=returnTo!==undefined?link('‹ К этапу · '+bracerScenes[returnTo].title,'braceStep',returnTo)+link(s.course.read.includes(key)?'✓ Прочитано':'Отметить прочитанным','readPage',l,key,returnTo):link('‹ '+levels[l].title,'level',l)+link(s.course.read.includes(key)?'✓ Прочитано':'Отметить прочитанным','readPage',l,key)+(next?link('Следующий урок','lesson',l,next):'')
- page(key+' · '+esc(src.title),controls+'<section class="reader">'+src.body+'</section>'+controls)
+ const keys=levels[l].sources,idx=keys.indexOf(key),src=library.sources[key]
+ const back=returnTo!==undefined?link('‹ К этапу · '+bracerScenes[returnTo].title,'braceStep',returnTo):link('‹ '+levels[l].title,'level',l)
+ const next=unread(l).find(k=>k!==key)
+ const label=(s.course.read.includes(key)?'✓ ':'Прочитано · ')+(returnTo!==undefined?'Вернуться к этапу':next?'Следующий урок →':'К практике →')
+ page('Урок '+(idx+1)+' из '+keys.length,back+'<h3>'+esc(src.title)+'</h3><section class="reader">'+src.body+'</section>'+
+  b(label,"readPage('"+l+"','"+key+"'"+(returnTo===undefined?'':','+returnTo)+")",'primary row'))
 }
 function readPage(l,key,returnTo){
  const r=s.course.read
- if(r.includes(key))r.splice(r.indexOf(key),1);else r.push(key)
- save();if(returnTo!==undefined)return braceStep(returnTo);level(l)
+ if(!r.includes(key))r.push(key)
+ save()
+ if(returnTo!==undefined)return braceStep(returnTo)
+ resumeLevel(l)
 }
 let sequenceChoice=[],assisted=false
 function exercise(l,i){
+ if(unread(l).length)return level(l)
  const [id,key,,q,a]=trials[l][i]
  const [title,line,context,hint]=caseBook[id]
  const npc=branches[l[0]][2]
@@ -78,6 +107,7 @@ function chooseStep(l,i,j){
 }
 function grade(e,l,i){
  e.preventDefault()
+ if(unread(l).length)return level(l)
  const form=e.target,t=trials[l][i],a=t[4],feedback=form.querySelector('#feedback')
  if(form.dataset.done)return
  const grid=typeof a==='object'&&!Array.isArray(a)

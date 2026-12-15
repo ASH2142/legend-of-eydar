@@ -25,7 +25,7 @@ function home(){
  draw(`<section class="title"><svg width="225" height="60" viewBox="0 0 240 60" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 34h80l21 14 18-44 18 44 21-14h80M40 34l9-4 8 4-8 4zM200 34l-9-4-8 4 8 4zM68 34l17-7 35 26 35-26 17 7M94 15l26 14 26-14-26 41z"/><path fill="#66e5cc" d="M120 15l6 15-6 10-6-10z"/></svg>
  <h1>Легенда<br><span>об Эйдаре</span></h1>
  <div class="sub">Хранители Равновесия</div>${ornament}
- <nav>${b(icon('start')+'Начать приключение','difficulty()','primary')}${b(icon('play')+'Продолжить',s?(s.course.last?'campaign()':'resume()'):'')}${b(icon('book')+'Разделы курса','campaign()')}${b(icon('book')+'Великий архив','archive()')}${b(icon('settings')+'Настройки','settings()')}</nav></section>
+ <nav>${b(icon('start')+'Начать приключение','difficulty()','primary')}${b(icon('play')+'Продолжить',s?(s.course.last?'active=true;resumeLevel(s.course.last)':'resume()'):'')}${b(icon('book')+'Уроки и задания','campaign()')}${b(icon('book')+'Великий архив','archive()')}${b(icon('settings')+'Настройки','settings()')}</nav></section>
  ${music.button()}<footer>ДЕМО • Подготовка к 1С:Специалист</footer>`,'home')
 }
 function bar(){

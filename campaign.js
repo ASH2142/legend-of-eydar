@@ -26,3 +26,7 @@ function record(player,t,value,help){
  player.hp=Math.max(0,Math.min(5,player.hp+(ok?1:-1)))
  return {ok,first}
 }
+
+function unread(l){
+ return levels[l].sources.filter(key=>!s.course.read.includes(key))
+}

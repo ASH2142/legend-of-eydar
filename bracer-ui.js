@@ -9,23 +9,24 @@ function braceIntro(n){
  const [img,npc,line,next]=[
  ['orven',1,'Эйрен, подойди к окну. Видишь обоз у ворот? Товар приняли, накладную записали. Только в книге остатков от этой поставки нет ни следа.','А при чём тут мой наруч?'],
  ['eyren',1,'Наруч ученика помнит каждое движение товара. Когда проведёшь накладную и найдёшь её след в регистре, на бронзе проступит первая руна.','Люми, с чего начнём?'],
- ['lumi',2,'Я принёс страницы Архива. Открой учебную копию каркасной конфигурации в Конфигураторе. Сверяй свои действия с рисунками, а я сохраню наши отметки.','Принять поручение']
+ ['lumi',2,'Я принёс страницы Архива. Сначала прочитай семь уроков. Потом откроем учебную базу в Конфигураторе и проследим путь поставки.','К урокам']
  ][n]
  page('Наруч ученика',`<img class="panorama" src="art/${img}.jpg" alt=""><h3>${people[npc]} · Великий архив</h3><p>${line}</p>`+b(next,n===2?'acceptBrace()':'braceIntro('+(n+1)+')','primary')+link('К разделу','branch','A')+(s.course.braceStarted?b('В журнал','braceBook()'):''))
 }
 function acceptBrace(){s.course.braceStarted=true;save();braceBook()}
 function braceBook(){
+ if(unread('A1').length)return study('A1')
  const count=braceProgress(),next=braceCore.findIndex(x=>!completedBrace(s,x))
  const rows=bracerScenes.map((x,i)=>{
   const cleared=completedBrace(s,x),locked=i<8&&next>=0&&i>next&&!cleared
   return b((cleared?'✓ ':locked?'◇ ':'◆ ')+x.title+' · '+x.source,locked?'':'braceStep('+i+')','row '+(next===i?'primary':'paper'))
  })
- page('Наруч ученика',`<small>ОБЩИЕ МЕХАНИЗМЫ　 /　 A1</small><h3>${count} из 8 · ${count===8?'Поставка найдена':'Найти след поставки'}</h3><progress max="8" value="${count}"></progress>
+ page('Наруч ученика',`<small>ОБЩИЕ МЕХАНИЗМЫ　 /　 A1</small><h3>2. Практика · ${count} из 8 · ${count===8?'Поставка найдена':'Найти след поставки'}</h3><progress max="8" value="${count}"></progress>
  <p>Работайте в учебной копии каркасной конфигурации из курса. Игра проверяет введённые ответы. Действия в 1С вы сверяете самостоятельно.</p>
  <details><summary>Исходное условие · G06</summary>${esc(originalReceipt())}</details>
  ${count===8?b('Финал · Руна прихода','braceEnd()','primary'):''}${rows.slice(0,8).join('')}
  <h3>Побочные поручения</h3>${rows.slice(8).join('')}
- <details><summary>Все семь уроков курса</summary>${levels.A1.sources.map(k=>link(k+' · '+esc(library.sources[k].title.split(': ').pop()),'lesson','A1',k)).join('')}</details>`+b('Повторить вступление','braceIntro(0)')+link('К разделу','branch','A'))
+ ${review('A1')}`+b('Повторить вступление','braceIntro(0)')+link('К разделу','branch','A'))
 }
 function originalReceipt(){
  const box=document.createElement('div')
@@ -37,6 +38,7 @@ function illustration(k,n){
  return `<figure><a href="${url}" target="_blank" rel="noopener"><img src="${url}" loading="lazy" alt="${k} · рисунок ${n}"></a><figcaption>${k} · рисунок ${n} · открыть крупнее</figcaption></figure>`
 }
 function braceStep(i){
+ if(unread('A1').length)return enterBrace()
  const x=bracerScenes[i],t=braceTrial(x),a=t[4],c=s.course
  const passed=c.done.includes(x.test),attempted=passed||c.history.some(h=>h.id===x.test)
  const fields=typeof a==='object'?Object.keys(a):['Ответ']
