@@ -61,7 +61,12 @@ function caseField(id,name,n,expected){
  const control=opts?'<select required name="cell"><option value="">Выберите вариант</option>'+opts.map(opt=>'<option>'+opt+'</option>').join('')+'</select>':'<input required name="cell" autocomplete="off" inputmode="decimal" placeholder="Число">'
  return '<label class="cell">'+field+control+'</label>'
 }
-function evidence(){return ''}
+const proofs={
+ priority:['O11-img_14','O11-img_15','O11-img_16'],dispatch:['O11-img_17'],expense:['O11-img_17'],report:['O12-img_3']
+}
+function evidence(id){
+ return proofs[id]?'<details class="reader"><summary>Сверить с иллюстрациями курса</summary>'+proofs[id].map(p=>'<img alt="Пример из курса" src="lessons/'+p+'.png">').join('')+'</details>':''
+}
 function explainMistake(id,values,missed){
  const nums=values.map(v=>Number(v.replace(/\s/g,'').replace(',','.')))
  if(id==='priority')return [

@@ -7,12 +7,12 @@ function campaign(){
  active=true
  music.scene(0)
  const c=s.course,last=c.last
- page('Разделы курса',`<p>24 уровня · ${c.done.length} из ${Object.values(trials).flat().length} заданий решено</p>
+ page('Разделы курса',`<p>119 уроков · 24 уровня · ${c.done.length} из ${Object.values(trials).flat().length} заданий решено</p>
  ${levels[last]?link('Продолжить · '+levels[last].title,'level',last):''}
  <section class="branches">${Object.entries(branches).map(([k,[name,zone,npc]])=>{
  const parts=setFor(k),list=parts.flatMap(l=>trials[l])
  return `<button onclick="branch('${k}')">${face(npc)}<b>${name}</b><small>${zone}</small><small>${parts.length} ур. · ${list.filter(done).length}/${list.length} заданий</small>${meter(list)}</button>`
- }).join('')}</section><p>Это тренировка, без официальной оценки.</p>`+b('Карта мира','world()'))
+ }).join('')}</section><p>Задания составлены по сохранённым страницам курса. Это тренировка, без официальной оценки. Открытие урока не даёт XP.</p>`+b('Карта мира','world()'))
 }
 function branch(k){
  const [name,zone,npc,song]=branches[k]
@@ -26,13 +26,26 @@ function branch(k){
 function level(l){
  if(l==="A1")return enterBrace()
  s.course.last=l;save()
- const {title}=levels[l],list=trials[l],k=l[0]
+ const {title,sources}=levels[l],list=trials[l],k=l[0]
  music.scene(l==='A3'?5:branches[k][3])
  const next=setFor(k)[setFor(k).indexOf(l)+1]
  page(title,link('‹ '+branches[k][0],'branch',k)+(l==='O1'?'<section class="talk">'+face(0)+'<div><b>Мира</b><p>Помоги разобрать три дела гильдии. Сначала отделим доставку от товара. Затем соберём заказ с трёх складов и проверим движения. Напоследок сверим отдельный отчёт за октябрь.</p></div></section>':'')+'<h3>Испытания · '+list.filter(done).length+'/'+list.length+'</h3>'+meter(list)+list.map(([id,key,,q],i)=>{
  const failed=s.course.history.filter(a=>a.id===id&&!a.ok).length
  return b((done(list[i])?'✓ ':'◆ ')+(i+1)+' · '+caseBook[id][0]+(failed>=2?'　↻ Повторить':''),"exercise('"+l+"',"+i+")",'row')
- }).join('')+(list.every(done)?'<h3>Испытания пройдены</h3>'+(l==='O1'?'<p>Мира · Все 16 холодильников отгружены. На третьем складе осталось пять, а себестоимость отгрузки составила 166 500 ₽. Можно закрывать накладную!</p>':'')+(next?link('Дальше · '+levels[next].title,'level',next):b('Выбрать раздел','campaign()')):''))
+ }).join('')+(list.every(done)?'<h3>Испытания пройдены</h3>'+(l==='O1'?'<p>Мира · Все 16 холодильников отгружены. На третьем складе осталось пять, а себестоимость отгрузки составила 166 500 ₽. Можно закрывать накладную!</p>':'')+(next?link('Дальше · '+levels[next].title,'level',next):b('Выбрать раздел','campaign()')):'')+'<h3>Уроки курса</h3>'+sources.map(key=>{
+ const title=library.sources[key].title.split(': ').slice(1).join(': ')||library.sources[key].title
+ return b((s.course.read.includes(key)?'✓ ':'')+key+' · '+esc(title),"lesson('"+l+"','"+key+"')",'row paper')
+ }).join(''))
+}
+function lesson(l,key,returnTo){
+ const src=library.sources[key],idx=levels[l].sources.indexOf(key),next=levels[l].sources[idx+1]
+ const controls=returnTo!==undefined?link('‹ К этапу · '+bracerScenes[returnTo].title,'braceStep',returnTo)+link(s.course.read.includes(key)?'✓ Прочитано':'Отметить прочитанным','readPage',l,key,returnTo):link('‹ '+levels[l].title,'level',l)+link(s.course.read.includes(key)?'✓ Прочитано':'Отметить прочитанным','readPage',l,key)+(next?link('Следующий урок','lesson',l,next):'')
+ page(key+' · '+esc(src.title),controls+'<section class="reader">'+src.body+'</section>'+controls)
+}
+function readPage(l,key,returnTo){
+ const r=s.course.read
+ if(r.includes(key))r.splice(r.indexOf(key),1);else r.push(key)
+ save();if(returnTo!==undefined)return braceStep(returnTo);level(l)
 }
 let sequenceChoice=[],assisted=false
 function exercise(l,i){
@@ -51,7 +64,7 @@ function exercise(l,i){
  <button class="primary" id="check">Проверить</button>
  <div id="feedback" aria-live="polite"></div></form>
  <details ontoggle="if(this.open)assisted=true"><summary>Подсказка Люми</summary><p>${hint}</p></details>
-`)
+ <details class="reader" ontoggle="if(this.open)assisted=true"><summary>Открыть урок · ${esc(library.sources[key].title.split(': ').pop())}</summary>${library.sources[key].body}</details>`)
  if(seq)chooseStep(l,i)
 }
 function chooseStep(l,i,j){
@@ -88,7 +101,7 @@ function grade(e,l,i){
 }
 function courseStats(){
  const c=s.course,all=Object.values(trials).flat()
- return '<h3>Курс · '+c.done.length+'/'+all.length+' заданий</h3>'+meter(all)+'<p>Попыток '+c.history.length+' · Ошибок '+c.history.filter(x=>!x.ok).length+'</p>'+b('Разделы курса','campaign()')+'<details><summary>История курса</summary>'+c.history.slice().reverse().map(x=>{
+ return '<h3>Курс · '+c.done.length+'/'+all.length+' заданий</h3>'+meter(all)+'<p>Прочитано '+c.read.length+'/119 · Попыток '+c.history.length+' · Ошибок '+c.history.filter(x=>!x.ok).length+'</p>'+b('Разделы курса','campaign()')+'<details><summary>История курса</summary>'+c.history.slice().reverse().map(x=>{
  const t=all.find(t=>t[0]===x.id)
  return t?'<p>'+t[1]+' · '+(caseBook[t[0]]?.[0]||t[3])+(x.ok?' ✓':' ×')+(x.help?' · с разбором':'')+'</p>':''
  }).join('')+'</details><h3>Демолавка</h3>'
