@@ -90,3 +90,41 @@ const braceOptions={
  'shortcut-a1':[['Независимые','Параметризуемые']],
  'console-a1':[['Тонкий клиент','Толстый клиент (обычное приложение)','Толстый клиент (управляемое приложение)']]
 }
+
+const receiptChecks={
+ line:'Одна строка с заполненной номенклатурой',
+ values:'Количество 10, цена 100, сумма 1 000',
+ records:'Нет движений по этому документу',
+ receipt:'Активное движение вида «Приход»',
+ period:'Период совпадает с датой накладной',
+ item:'Номенклатура совпадает со строкой накладной',
+ quantity:'В регистр поступило 10 единиц'
+}
+function receiptReport(raw,i){
+ if(![6,7].includes(i))throw Error('Неизвестный этап.')
+ let data
+ try{data=JSON.parse(raw.replace(/^\uFEFF/,''))}catch{throw Error('Не удалось прочитать JSON. Сохраните отчёт заново.')}
+ if(data?.schema!==1||!validReceiptId(data.documentId))throw Error('Нужен файл из обработки «Эйдар», версия 1.')
+ if(data.stage!==(i===6?'saved':'posted'))throw Error(i===6?'Сначала запишите накладную без проведения и выгрузите черновик.':'Проведите накладную и сохраните новый отчёт.')
+ const keys=Object.keys(receiptChecks).slice(0,i===6?3:7)
+ if(!data.checks||Object.keys(data.checks).length!==keys.length||keys.some(k=>typeof data.checks[k]!=='boolean'))throw Error('Состав проверок не совпадает. Запустите обработку ещё раз.')
+ return {id:data.documentId,keys,failed:keys.filter(k=>!data.checks[k])}
+}
+function acceptReceipt(player,i,raw){
+ const report=receiptReport(raw,i),c=player.course,x=braceCore[i]
+ if(!braceCore.slice(0,i).every(step=>completedBrace(player,step)))throw Error('Сначала завершите предыдущие этапы.')
+ if(i===7&&c.receiptId&&report.id!==c.receiptId)throw Error('Нужна та же накладная, что и на этапе 7. Проверьте номер.')
+ const ok=!report.failed.length
+ if(completedBrace(player,x)&&c.receiptId&&report.id!==c.receiptId)throw Error('Уже зачтена другая накладная.')
+ const first=ok&&!c.done.includes(x.test)
+ if(!completedBrace(player,x)){
+  c.history.push({id:x.test,ok,help:false,time:Date.now(),external:true})
+  if(ok){
+   c.receiptId=report.id
+   if(i===7)c.postedReceipt=true
+   c.braceChecks=[...new Set([...(c.braceChecks||[]),...x.checks.map((_,j)=>x.test+'-'+j)])]
+   if(first){c.done.push(x.test);player.xp+=rewards.basic;player.gold+=Math.ceil(rewards.basic/5)}
+  }
+ }
+ return {...report,first}
+}

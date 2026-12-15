@@ -23,7 +23,7 @@ function braceBook(){
  })
  page('Наруч ученика',`<small>ОБЩИЕ МЕХАНИЗМЫ　 /　 A1</small><h3>2. Практика · ${count} из 8 · ${count===8?'Поставка найдена':'Найти след поставки'}</h3><progress max="8" value="${count}"></progress>
  ${s.course.braceAward?onward('A1'):''}
- <p>Работайте в учебной копии каркасной конфигурации из курса. Игра проверяет введённые ответы. Действия в 1С вы сверяете самостоятельно.</p>
+ <p>Работайте в учебной копии каркасной конфигурации из курса. На этапах 7 и 8 понадобятся два файла проверки из внешней обработки 1С. Сначала сохраните черновик, затем проведите тот же документ.</p>
  <details><summary>Исходное условие · G06</summary>${esc(originalReceipt())}</details>
  ${count===8?b('Финал · Руна прихода','braceEnd()','primary'):''}${rows.slice(0,8).join('')}
  <h3>Побочные поручения</h3>${rows.slice(8).join('')}
@@ -40,6 +40,7 @@ function illustration(k,n){
 }
 function braceStep(i){
  if(unread('A1').length)return enterBrace()
+ if(i===6||i===7)return receiptScreen(i)
  const x=bracerScenes[i],t=braceTrial(x),a=t[4],c=s.course
  const passed=c.done.includes(x.test),attempted=passed||c.history.some(h=>h.id===x.test)
  const fields=typeof a==='object'?Object.keys(a):['Ответ']
@@ -89,6 +90,7 @@ function braceNext(i){
 }
 function braceGrade(e,i){
  e.preventDefault()
+ if(i===6||i===7)return
  const x=bracerScenes[i],t=braceTrial(x),a=t[4]
  braceDraft(e.target,i)
  const v=s.course.braceDraft[x.test],grid=typeof a==='object'
@@ -104,5 +106,44 @@ function braceGrade(e,i){
 function braceEnd(){
  if(braceProgress()!==8)return braceBook()
  const first=awardBrace(s);save()
- page('Руна прихода','<img class="panorama" src="art/eyren.jpg" alt="Эйрен с наручем">'+face(1)+'<h3>Орвен</h3><p>Вот она, пропавшая строка. Десять единиц. Теперь ты умеешь читать след документа. Береги наруч, Эйрен. На следующей странице книги проступил знак расхода.</p><h3>◆ Наруч ученика · Руна прихода</h3><p>'+(first?'+'+rewards.practice+' XP · +'+Math.ceil(rewards.practice/5)+' эйдаров':'Награда получена')+' · Практика подтверждена самостоятельно.</p>'+onward('A1')+b('Журнал A1','braceBook()'))
+ page('Руна прихода','<img class="panorama" src="art/eyren.jpg" alt="Эйрен с наручем">'+face(1)+'<h3>Орвен</h3><p>Вот она, пропавшая строка. Десять единиц. Теперь ты умеешь читать след документа. Береги наруч, Эйрен. На следующей странице книги проступил знак расхода.</p><h3>◆ Наруч ученика · Руна прихода</h3><p>'+(first?'+'+rewards.practice+' XP · +'+Math.ceil(rewards.practice/5)+' эйдаров':'Награда получена')+' · Поставка найдена.</p>'+onward('A1')+b('Журнал A1','braceBook()'))
+}
+
+function receiptScreen(i){
+ const x=braceCore[i],posted=i===7,cleared=completedBrace(s,x)
+ page(x.title,trail('A1',levels.A1.sources.length+i+1)+b('‹ Наруч ученика','braceBook()')+
+  '<section class="talk">'+face(x.speaker)+'<div><b>'+people[x.speaker]+'</b><p>'+
+  (posted?'Теперь проведи ту же накладную. Проверим, какой след она оставила в книге.':'Запиши поставку, но пока не проводи её. Проверим, появились ли движения.')+'</p></div></section>'+
+  '<h3>Практика в 1С · '+(posted?'Проведение':'Черновик')+'</h3>'+
+  '<p>Работайте в учебной базе на каркасе 8.3.25.1445. Проверяющая обработка собрана в 1С 8.5.1.1302. Используйте её только в учебной копии.</p>'+
+  '<a href="checker/Eydar.epf" download>Скачать обработку «Эйдар» (.epf)</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl" download>Код проверки</a>'+
+  '<ol><li>'+(posted?'Проведите накладную с предыдущего этапа.':'В режиме «1С:Предприятие» создайте приходную накладную. Одна строка Big (капилярная), 10 штук по 100, сумма 1 000. Нажмите «Записать».')+'</li>'+
+  '<li>В 1С выберите «Файл → Открыть», откройте Eydar.epf и укажите номер накладной со всеми нулями.</li>'+
+  '<li>Нажмите «Проверить и сохранить JSON». Загрузите полученный файл ниже. Он содержит только идентификатор документа, этап, версию и результаты проверок.</li></ol>'+
+  '<label>Отчёт 1С · eydar-'+(posted?'posted':'saved')+'.json <input type="file" accept=".json,application/json" onchange="loadReceipt(this,'+i+')"></label>'+
+  '<div id="report" aria-live="polite"></div>'+
+  (cleared&&!s.course.history.some(h=>h.id===x.test&&h.external&&h.ok)?'<p>Сохранён зачёт из предыдущей версии.</p>':'')+
+  '<details><summary>Пример из урока G06</summary>'+illustration('G06',posted?9:8)+'</details><section id="brace-next"></section>')
+ receiptNext(i)
+}
+function receiptNext(i){
+ document.querySelector('#brace-next').innerHTML=completedBrace(s,braceCore[i])?
+ '<p>✓ Этап зачтён</p>'+b(i===6?'К проведению →':'Вернуться к Орвену',i===6?'braceStep(7)':'braceEnd()','primary'):''
+}
+async function loadReceipt(input,i){
+ const file=input.files[0],player=s,box=document.querySelector('#report')
+ if(!file)return
+ try{
+  if(file.size>16384)throw Error('Выберите небольшой JSON из обработки, до 16 КБ.')
+  input.disabled=true
+  const raw=await file.text()
+  if(!box.isConnected||s!==player)return
+  const r=acceptReceipt(player,i,raw)
+  save();root.querySelector('header').outerHTML=bar()
+  box.innerHTML='<h3>Пройдено '+(r.keys.length-r.failed.length)+' из '+r.keys.length+(r.first?' · +'+rewards.basic+' XP':'')+'</h3>'+
+   r.keys.map(k=>'<p class="'+(r.failed.includes(k)?'error">✗ ':'">✓ ')+(k==='records'&&i===7?'Одно движение по этой накладной':receiptChecks[k])+'</p>').join('')+
+   (r.failed.length?'<p>Исправьте отмеченные пункты в 1С и выгрузите новый файл.</p>':'')
+  receiptNext(i)
+ }catch(e){box.textContent=e.message}
+ finally{input.value='';input.disabled=false}
 }

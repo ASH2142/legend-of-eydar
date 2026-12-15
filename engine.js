@@ -1,5 +1,6 @@
 const key='eydar-v1', quest=quests[0], ids=quest.steps
 function fresh(mode=1){return {version:2,course:{done:[],read:[],history:[],last:null},mode,step:0,hp:5,xp:0,gold:0,log:[],hints:{},seconds:0,gear:'brace',intro:0,draft:'',visited:[]}}
+const validReceiptId=value=>typeof value==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)
 function parse(raw){
  const s=JSON.parse(raw)
  if(s?.version===1){s.version=2;s.course=fresh().course}
@@ -7,6 +8,7 @@ function parse(raw){
  const valid=(x,max)=>Number.isSafeInteger(x)&&x>=0&&x<=max
  if(!valid(s.step,ids.length)||!valid(s.hp,5)||!valid(s.mode,2)||!valid(s.intro,2)||![s.xp,s.gold,s.seconds].every(x=>valid(x,1e9))||!Object.hasOwn(items,s.gear)||typeof s.draft!=='string'||!Array.isArray(s.visited)||!s.hints||typeof s.hints!=='object'||!ids.every(id=>valid(s.hints[id]??0,2))||!Array.isArray(s.log)||!s.log.every(a=>a&&ids.includes(a.id)&&typeof a.ok==='boolean'&&valid(a.time,1e14)))throw Error('Повреждённое сохранение')
  const c=s.course
+ if(c?.receiptId!==undefined&&!validReceiptId(c.receiptId))throw Error("Некорректный идентификатор накладной")
  const code=x=>typeof x==='string'&&/^[a-z0-9-]+$/i.test(x)
  if(!c||![c.read,c.done].every(a=>Array.isArray(a)&&a.every(code)&&new Set(a).size===a.length)||!(c.last===null||/^([AOBRPF])[1-5]$/.test(c.last)&&typeof c.last==='string')||!Array.isArray(c.history)||!c.history.every(x=>x&&code(x.id)&&typeof x.ok==='boolean'&&valid(x.time,1e14)))throw Error('Повреждён прогресс курса')
  for(const name of ['braceChecks','braceHelp'])if(c[name]!==undefined&&(!Array.isArray(c[name])||!c[name].every(code)))throw Error('Повреждены отметки A1')

@@ -32,3 +32,11 @@
 !/lessons/pages.js
 !/lessons/*-img_*.png
 !/lessons/*-img_*.gif
+!/checker/
+!/checker/Eydar.epf
+!/checker/Eydar/
+!/checker/Eydar/Forms/
+!/checker/Eydar/Forms/Check/
+!/checker/Eydar/Forms/Check/Ext/
+!/checker/Eydar/Forms/Check/Ext/Form/
+!/checker/Eydar/Forms/Check/Ext/Form/Module.bsl
