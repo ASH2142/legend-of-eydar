@@ -1,0 +1,112 @@
+*{box-sizing:border-box}
+body{margin:0;background:#092426 url(art/land.jpg) center/cover fixed;color:#ffe9bb;font:17px/1.5 system-ui}
+body.big{font-size:20px}
+main{min-height:100svh;background:#031d23a3;padding-bottom:35px}
+.home{background:linear-gradient(90deg,#021619ce,#03191c82 32%,transparent 67%);display:flex;align-items:center;position:relative;padding:38px 0 62px}
+.title{text-align:center;width:51%;color:#ffdc91;filter:drop-shadow(0 3px 6px #03171d80)}
+h1,h2,h3,button,.sub{font-family:Georgia,'Times New Roman',serif}
+h1{font-size:clamp(64px,min(7.7vw,12vh),135px);font-weight:500;line-height:.91;letter-spacing:-.045em;margin:0 0 .24em;color:#ffedbb;background:linear-gradient(#fff9dc,#ffd98a 45%,#fff5ce 57%,#ffcd75);background-clip:text;-webkit-text-fill-color:transparent;padding:0 0 .09em}
+h1 span{font-size:.92em}
+.sub{text-transform:uppercase;letter-spacing:.16em;font-size:clamp(13px,1.43vw,26px);font-weight:bold}
+.orn{font-size:14px;letter-spacing:5px;margin:12px auto 24px;color:#edc47a}
+nav{display:grid;gap:12px;margin:auto;width:min(365px,85%)}
+button{color:#fff1cf;background:#102e30ed;border:1px solid #ba9658;padding:11px 20px;font-size:1.04em;border-radius:5px;cursor:pointer;transition:filter .2s,transform .2s}
+nav button{display:flex;align-items:center;justify-content:center;position:relative;font-size:21px;min-height:55px;box-shadow:inset 0 0 0 3px #051e21,inset 0 0 0 4px #eabe743b,0 4px 12px #07141070;background:linear-gradient(110deg,#102b29f5,#183c39f5,#0b2527f5)}
+nav button:after{content:'◇';position:absolute;right:19px;color:#dfbc76;font-size:14px}
+nav svg{position:absolute;left:21px;color:#ffdb8d}
+button.primary{background:linear-gradient(#188477,#075752);border-color:#ffdc89;color:#fff4d6;box-shadow:inset 0 0 0 3px #064848,inset 0 0 0 4px #e5bf7d99,0 2px 9px #10222157}
+button:hover:enabled{filter:brightness(1.3);transform:translateY(-1px)}
+button:disabled{opacity:.63;cursor:default}
+:focus-visible{outline:3px solid #e69231;outline-offset:3px}
+footer{position:absolute;bottom:18px;left:3%;font-size:12px;letter-spacing:1.8px;color:#fff1cfce}
+header,aside{display:flex;gap:5px;flex-wrap:wrap;align-items:center;padding:10px 3%;background:#081f21f5;border-bottom:1px solid #b7975c}
+header button{border:0;background:transparent;padding:9px 13px}
+strong{margin-left:auto;font-size:.92em}.hp,.error{color:#ff8878}
+article{width:min(760px,94%);margin:5vh auto;padding:clamp(18px,4vw,48px);background:linear-gradient(120deg,#fff6de,#efdfbc);border:5px double #956928;box-shadow:0 12px 50px #001c;border-radius:10px;color:#293330;overflow-wrap:anywhere}
+h2{font-size:clamp(29px,4vw,43px);line-height:1.1;margin:0 0 18px;color:#124e49}
+h3{font-size:1.35em;margin:14px 0 6px;color:#794313}
+p{margin:10px 0 18px}
+article button{margin:4px 5px 4px 0}
+.row,label,details{display:block;width:100%;text-align:left;padding:12px;margin:7px 0}
+label,details{border:1px solid #a68a5566;background:#fffffe54;border-radius:6px;clear:both}
+summary,label{cursor:pointer}summary{font-weight:600;color:#19554b}
+input,select{font:inherit;accent-color:#136e61;max-width:100%;padding:5px}
+.face{float:left;width:97px;aspect-ratio:1;margin:10px 18px 14px 0;border-radius:50%;border:3px solid #be954a;background:url(art/faces.jpg) 0 0/200% 200%}
+.f1{background-position:100% 0}.f2{background-position:0 100%}.f3{background-position:100% 100%}
+progress{width:100%;accent-color:#097569;height:9px;display:block;margin:10px 0}
+table{width:100%;border-collapse:collapse}td{padding:7px;border:1px solid #af9966}tr:first-child{font-weight:bold}
+.error{color:#9e3423}
+.editor{position:relative;height:220px;background:#10262d;color:#eef8ec;border-radius:6px}
+.editor>*{position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;background:transparent;font:16px/1.6 monospace;padding:14px;white-space:pre;overflow:auto;resize:none}
+textarea{color:transparent;caret-color:white}
+em{color:#61e8da;font-style:normal}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.atlas{display:flex;flex-direction:column;padding:0}
+.map{position:relative;flex:1;min-height:570px;background:url(art/map.jpg) center/100% 100%}
+.pin{position:absolute;translate:-50% -50%;box-shadow:0 4px 14px #0009;white-space:nowrap}
+.current{background:#ffdf91;color:#372512;font-weight:bold;border:3px double #67460f}
+aside{justify-content:center}
+@media(max-width:850px){
+.title{width:60%}.map{min-height:630px}.pin{font-size:14px;padding:8px}
+}
+@media(max-width:680px){
+body{background-position:75% center}
+.home{background:linear-gradient(transparent,#051c2199 37%,#051c21eb);padding:24vh 0 62px;align-items:flex-end}
+.title{width:100%}h1{font-size:clamp(53px,15vw,75px)}
+.sub{letter-spacing:.1em}nav button{font-size:18px;min-height:49px}
+nav{gap:9px}.orn{margin:8px auto 14px}
+header button{padding:5px 7px;font-size:16px}
+article{margin:16px auto}.face{width:74px}
+.map{background-size:cover;display:grid;align-content:center;gap:11px;justify-items:center;min-height:520px}
+.pin{position:static;translate:none;font-size:17px;width:75%}
+footer{font-size:10px}
+}
+.face:not(.f3){background-image:url(art/heroes.jpg)}
+.face:is(.f5,.f6,.f7,.f8){background-image:url(art/guardians.jpg)}
+.f4,.f8{background-position:100% 100%}
+.f6{background-position:100% 0}
+.f7{background-position:0 100%}
+article:not(:has(form))>.face{width:min(38%,230px);border-radius:8px;box-shadow:0 4px 12px #35231140;margin-top:0}
+article{display:flow-root}
+.cast{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.cast figure{margin:0;text-align:center;font:bold 16px Georgia;color:#134842}
+.cast .face{width:100%;margin:0 0 6px;float:none;border-radius:6px;border-width:2px}
+#hint .face{width:64px;margin:0 12px 4px 0}
+#hint{display:flow-root;margin:10px 0}
+.home>.music-toggle{position:absolute;right:18px;top:15px;font-size:15px;padding:8px 14px}
+#volume{vertical-align:middle;width:45%}
+@media(max-width:570px){.cast{grid-template-columns:repeat(2,1fr)}}
+.branches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.branches button{text-align:left;padding:14px;margin:0}
+.branches small{display:block;color:#ecd5a5;margin-top:5px}
+.branches .face{width:63px;margin:0 12px 8px 0}
+.branches progress{clear:both;accent-color:#e4b760}
+.reader{line-height:1.75;overflow:auto}
+.reader img{display:block;max-width:100%;height:auto;margin:12px auto}
+.reader h2{font-size:1.6em}
+.reader pre{background:#123139;color:#fff4d6;padding:12px;font-size:.92em}
+.paper{background:#fff7e2;color:#184846}
+article:has(.reader),article:has(.branches){width:min(930px,96%)}
+@media(max-width:680px){.branches{grid-template-columns:1fr}}
+.cell{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cell input{width:50%;min-width:0}
+@media(max-width:550px){.cell{display:block}.cell input{width:100%}}
+.panorama{display:block;width:100%;aspect-ratio:2.35;object-fit:cover;object-position:50% 30%;border:3px double #936421;border-radius:6px}
+.talk{display:flex;align-items:center;gap:16px;margin:18px 0;padding:16px;color:#ffefcf;background:#123734;border:3px double #cda86d;border-radius:8px}
+.talk .face{float:none;flex:none;margin:0;width:clamp(64px,12vw,105px)}
+.talk b{font: bold 22px Georgia;color:#ffda8b}
+.talk p{margin:4px 0}
+.reader figure{margin:18px 0;text-align:center}
+.reader figcaption{font-size:.85em;color:#755225}
+#brace-next{margin-top:22px;border-top:1px solid #aa8749;padding-top:12px}
+#brace-result{margin:12px 0}
+@media(max-width:500px){.talk{align-items:flex-start;padding:10px;gap:9px}.talk .face{width:50px}}
+details[hidden]{display:none!important}
+.cell select{width:53%;min-width:0;background:#fffdf6;color:#153e39;border:1px solid #948061;border-radius:4px;padding:8px;font-size:.95em}
+.cell [aria-invalid=true]{outline:2px solid #a84223}
+.brief{overflow:auto;line-height:1.65}
+.brief table{margin:14px 0;font-size:.94em;font-variant-numeric:tabular-nums}
+.brief caption{padding:9px;color:#ffe8b7;background:#173c39}
+.brief th{padding:8px;background:#edd8aa}
+.brief td{text-align:center;background:#fffcf3}
+@media(max-width:550px){.cell select{width:100%;margin-top:5px}.brief table{font-size:.8em}.brief th,.brief td{padding:4px}}

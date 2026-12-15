@@ -1,0 +1,30 @@
+*
+!/.gitignore
+!/index.html
+!/style.css
+!/content.js
+!/engine.js
+!/music.js
+!/trials.js
+!/cases.js
+!/campaign.js
+!/routes.js
+!/bracer.js
+!/bracer-ui.js
+!/ui.js
+!/art/
+!/music/
+!/music/Sanctuary of Hidden Order.mp3
+!/music/Dust and Amber.mp3
+!/music/Enchanted Countryside.mp3
+!/music/Merchant Fair Bustle.mp3
+!/music/The Forest's Secret Path.mp3
+!/music/forge-fire rhythm.mp3
+!/art/land.jpg
+!/art/map.jpg
+!/art/orven.jpg
+!/art/faces.jpg
+!/art/lumi.jpg
+!/art/guardians.jpg
+!/art/eyren.jpg
+!/art/heroes.jpg
