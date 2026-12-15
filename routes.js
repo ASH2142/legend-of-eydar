@@ -40,7 +40,7 @@ function campaign(){
  page('Путь Архитектора','<p>Пройдено уровней · '+count+' из 24</p><progress max="24" value="'+count+'"></progress>'+
  (l?'<section class="talk">'+face(branches[k][2])+'<div><b>'+people[branches[k][2]]+' · '+branches[k][1]+'</b><p>'+chapterLines[k]+'</p><strong>'+stepName(l)+'</strong><p>'+guide()+'</p></div></section>':guide())+
  Object.keys(branches).map((id,i)=>'<details class="chapter" '+(id===k?'open':'')+'><summary>Глава '+(i+1)+' · '+branches[id][0]+'　'+setFor(id).filter(finished).length+'/'+setFor(id).length+'</summary>'+rows(id)+'</details>').join('')+
- '<p>Завершите уроки и обязательные задания, чтобы открыть следующий уровень. Побочные поручения можно оставить на потом.</p>'+b('Карта мира','world()'))
+ '<p>Завершите уроки и обязательные задания, чтобы открыть следующий уровень. Побочные поручения можно оставить на потом.</p>'+b('Диагностика 1С','diagnostics()')+b('Карта мира','world()'))
 }
 function branch(k){
  music.scene(branches[k][3])
@@ -175,4 +175,38 @@ function courseStats(){
  const t=all.find(t=>t[0]===x.id)
  return t?'<p>'+t[1]+' · '+(caseBook[t[0]]?.[0]||t[3])+(x.ok?' ✓':' ×')+(x.external?' · отчёт 1С':'')+(x.help?' · с разбором':'')+'</p>':''
  }).join('')+'</details><h3>Демолавка</h3>'
+}
+
+const diagnosticStatuses={ok:'✓ Проверено',fail:'Ошибка',missing:'Нет объекта',empty:'Нет данных',skip:'Не применяется',error:'Не удалось проверить'}
+function diagnosticHtml(raw){
+ let data
+ try{data=JSON.parse(raw.replace(/^\uFEFF/,''))}catch{throw Error('Выберите JSON из обработки «Эйдар».')}
+ const rows=data?.checks
+ if(data?.schema!==2||!['overview','document'].includes(data.stage)||!Array.isArray(rows)||!rows.length||rows.length>3000||
+  !rows.every(r=>r&&typeof r.section==='string'&&Object.hasOwn(branches,r.section)&&typeof r.status==='string'&&Object.hasOwn(diagnosticStatuses,r.status)&&
+   typeof r.label==='string'&&r.label.length<=300&&Number.isSafeInteger(r.count)&&r.count>=0)||
+  !Object.keys(branches).every(k=>rows.some(r=>r.section===k)))throw Error('Нужен полный отчёт «Диагностика разделов». Отчёты о накладной загружайте на этапах 7 и 8.')
+ return '<h3>'+(data.stage==='overview'?'Обзор конфигурации':'Диагностика документа')+'</h3>'+Object.entries(branches).map(([k,[name]])=>{
+  const list=rows.filter(r=>r.section===k),errors=list.filter(r=>['error','fail'].includes(r.status)).length
+  return '<details '+(errors?'open':'')+'><summary>'+name+(errors?' · Требуют внимания '+errors:'')+'</summary>'+
+    list.map(r=>'<p class="'+(['error','fail'].includes(r.status)?'error':'')+'">'+esc(r.label)+' — '+diagnosticStatuses[r.status]+(['ok','fail'].includes(r.status)?' ('+r.count+')':'')+'</p>').join('')+'</details>'
+ }).join('')
+}
+function diagnostics(){
+ page('Диагностика 1С',b('‹ Путь обучения','campaign()')+
+ '<p>Проверьте учебную базу или движения одного документа. Эта проверка не начисляет опыт и не засчитывает билет.</p>'+
+ '<a href="checker/Eydar.epf?v=2" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=2" download>Код проверки</a>'+
+ '<ol><li>В учебной копии откройте Eydar.epf через «Файл → Открыть» в 1С:Предприятии.</li><li>Для обзора оставьте оба поля пустыми. Для проверки документа укажите его полный номер и имя из Конфигуратора, например ПриходнаяНакладная или НачислениеЗарплаты.</li><li>Нажмите «Диагностика разделов» и сохраните JSON. Он содержит имена объектов, статусы и счётчики.</li></ol>'+
+ '<label>Загрузить отчёт <input type="file" accept=".json,application/json" onchange="openDiagnostic(this)"></label>'+
+ '<section id="diagnostic" aria-live="polite"></section><p>Проверяется наличие объектов и базовые свойства движений. Пустой раздел может быть нормой для каркаса. Суммы начислений, маршруты и поведение интерфейса требуют отдельных сценариев. Отчёт остаётся в браузере до выхода с экрана.</p>')
+}
+async function openDiagnostic(input){
+ const f=input.files[0],box=document.querySelector('#diagnostic')
+ if(!f)return
+ input.disabled=true
+ try{
+  if(f.size>1048576)throw Error('Размер отчёта превышает 1 МБ.')
+  box.innerHTML=diagnosticHtml(await f.text())
+ }catch(e){box.textContent=e.message}
+ finally{input.value='';input.disabled=false}
 }
