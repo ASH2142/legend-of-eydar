@@ -110,3 +110,11 @@ details[hidden]{display:none!important}
 .brief th{padding:8px;background:#edd8aa}
 .brief td{text-align:center;background:#fffcf3}
 @media(max-width:550px){.cell select{width:100%;margin-top:5px}.brief table{font-size:.8em}.brief th,.brief td{padding:4px}}
+.trail{display:flex;align-items:center;gap:14px;line-height:1.55;color:#184f49}
+.trail button{flex:none}
+.chapter{background:#fffaf045;border:1px solid #b6955a88}
+.chapter summary{padding:6px;cursor:pointer}
+.milestone small{display:block;font:normal .83em/1.6 system-ui;margin-top:4px}
+button.row,.talk>div{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.chapter button:disabled,.row.paper:disabled{opacity:1;color:#74664e;background:#eee3cb;box-shadow:none}
+@media(max-width:600px){.trail{flex-wrap:wrap;gap:5px}.chapter{padding:6px}.talk button{max-width:100%}}

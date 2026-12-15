@@ -25,11 +25,11 @@ function home(){
  draw(`<section class="title"><svg width="225" height="60" viewBox="0 0 240 60" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 34h80l21 14 18-44 18 44 21-14h80M40 34l9-4 8 4-8 4zM200 34l-9-4-8 4 8 4zM68 34l17-7 35 26 35-26 17 7M94 15l26 14 26-14-26 41z"/><path fill="#66e5cc" d="M120 15l6 15-6 10-6-10z"/></svg>
  <h1>Легенда<br><span>об Эйдаре</span></h1>
  <div class="sub">Хранители Равновесия</div>${ornament}
- <nav>${b(icon('start')+'Начать приключение','difficulty()','primary')}${b(icon('play')+'Продолжить',s?(s.course.last?'active=true;resumeLevel(s.course.last)':'resume()'):'')}${b(icon('book')+'Уроки и задания','campaign()')}${b(icon('book')+'Великий архив','archive()')}${b(icon('settings')+'Настройки','settings()')}</nav></section>
+ <nav>${b(icon('start')+'Начать приключение','difficulty()','primary')}${b(icon('play')+'Продолжить',s?(s.course.last?'resumeLevel(currentLevel())':'resume()'):'')}${b(icon('book')+'Путь обучения','campaign()')}${b(icon('book')+'Великий архив','archive()')}${b(icon('settings')+'Настройки','settings()')}</nav></section>
  ${music.button()}<footer>ДЕМО • Подготовка к 1С:Специалист</footer>`,'home')
 }
 function bar(){
- return '<header>'+b('⌂ Меню','home()')+music.button()+(active?[['Карта','world'],['Курс','campaign'],['Герой','hero'],['Журнал','journal'],['Архив','archive'],['Прогресс','stats'],['Настройки','settings']].map(([n,a])=>b(n,a+'()')).join('')+`<strong>Ур. ${1+Math.floor(s.xp/100)} · ${s.xp} XP　<span class="hp">${'♥'.repeat(s.hp)+'♡'.repeat(5-s.hp)}</span>　◈ ${s.gold}</strong>`:'')+'</header>'
+ return '<header>'+b('⌂ Меню','home()')+music.button()+(active?[['Карта','world'],['Путь','campaign'],['Герой','hero'],['Журнал','journal'],['Архив','archive'],['Прогресс','stats'],['Настройки','settings']].map(([n,a])=>b(n,a+'()')).join('')+`<strong>Ур. ${1+Math.floor(s.xp/100)} · ${s.xp} XP　<span class="hp">${'♥'.repeat(s.hp)+'♡'.repeat(5-s.hp)}</span>　◈ ${s.gold}</strong>`:'')+'</header>'
 }
 function page(title,body){draw(bar()+'<article><h2>'+title+'</h2>'+body+'</article>')}
 function difficulty(){
@@ -43,13 +43,14 @@ function start(i){
 function resume(){
  music.scene(s.intro===1?1:0)
  active=true
- if(s.intro===2)return world()
+ if(s.intro===2)return resumeLevel(currentLevel())
  const first=!s.intro
- page(first?'Раскол Сердца':'Первый след',face(first?2:1)+'<h3>'+people[first?2:1]+'</h3><p>'+(first?'Эйрен, проснись! Это я, Люми. Морок заточил душу в древнем механизме. Сердце Равновесия раскололось, а его искра зажглась у тебя на руке. Видишь знаки на бересте?':'Ты читаешь руны Архитекторов. Ступай в Купеческий посад. Там Мира нашла осколок в книге, где каждый проданный товар появляется вновь.')+'</p>'+b(first?'Вижу. Кто их оставил?':'Открыть карту','s.intro++;save();resume()','primary'))
+ page(first?'Раскол Сердца':'Первый след',face(first?2:1)+'<h3>'+people[first?2:1]+'</h3><p>'+(first?'Эйрен, проснись! Это я, Люми. Морок заточил душу в древнем механизме. Сердце Равновесия раскололось, а его искра зажглась у тебя на руке. Видишь знаки на бересте?':'Ты читаешь руны Архитекторов. Я Орвен, хранитель Архива. В книге пропала первая запись. Начнём с наруча, а потом отправимся к Мире.')+'</p>'+b(first?'Вижу. Кто их оставил?':'К Орвену в Архив','s.intro++;save();resume()','primary'))
 }
 function world(){
+ const pin=({A:1,O:2,B:5,R:6,P:1,F:7})[currentLevel()?.[0]]
  music.scene(0)
- draw(bar()+'<section class="map">'+places.map(([id,n,x,y,npc],i)=>`<button style="left:${x}%;top:${y}%" class="pin ${i===2?'current':''}" onclick="visit(${i})">${i>2?'◇':i===2?'◆':'✦'} ${n}</button>`).join('')+'</section><aside>'+b('Разделы курса','campaign()')+'　'+b(s.step===ids.length?'Итоги главы':'◆ '+quest.name,'visit(2)','primary')+'</aside>','atlas')
+ draw(bar()+'<section class="map">'+places.map(([id,n,x,y,npc],i)=>`<button style="left:${x}%;top:${y}%" class="pin ${i===pin?'current':''}" onclick="visit(${i})">${i===pin?'◆':i>2?'◇':'✦'} ${n}</button>`).join('')+'</section><aside>'+guide()+b('Путь Архитектора','campaign()')+'</aside>','atlas')
 }
 function visit(i){
  music.scene(music.regions[i])
@@ -70,7 +71,7 @@ function hero(){
  page('Эйрен · '+(s.step===8?'Хранитель гильдии':'Ученик'),face(4)+`<p>${modes[s.mode]} · ${s.gold} эйдаров · Репутация у Миры ${s.step}/8</p><h3>Инвентарь</h3>${s.course.braceAward?'<p>◆ Руна прихода · Наруч ученика</p>':''}${Object.keys(items).filter(k=>k==='brace'||s.step===8).map(k=>b(items[k]+(s.gear===k?' ✓ Надето':' · Надеть'),"s.gear='"+k+"';save();hero()")).join('')}<h3>Дерево навыков</h3>${[[0,1,2,3],[4,5],[6,7]].map(branch=>'<p>'+branch.map(i=>(i<s.step?'◆ ':'◇ ')+tasks[ids[i]][0]).join(' → ')+'</p>').join('')}<h3>Достижения</h3>${s.visited.length===3?'★ Следопыт':'◇ Встретьте троих на карте'} · ${s.step===8?'★ Победитель голема':'◇ Победите голема'}`)
 }
 function journal(){
- page('Журнал',b('Наруч ученика · '+braceProgress()+'/8','enterBrace()','row primary')+b('Разделы курса','campaign()')+'<h3>'+quest.name+'</h3>'+'<p>'+tickets.shopDemo.label+'</p>'+ids.map((id,i)=>b((i<s.step?'✓ ':i===s.step?'◆ ':'◇ ')+tasks[id][0],i<=s.step?'task('+i+')':'','row')).join(''))
+ page('Журнал',guide()+b('Путь Архитектора','campaign()')+'<h3>Побочная история · '+quest.name+'</h3>'+'<p>'+tickets.shopDemo.label+'</p>'+ids.map((id,i)=>b((i<s.step?'✓ ':i===s.step?'◆ ':'◇ ')+tasks[id][0],i<=s.step?'task('+i+')':'','row')).join(''))
 }
 let index,order
 let simulation=false

@@ -30,3 +30,23 @@ function record(player,t,value,help){
 function unread(l){
  return levels[l].sources.filter(key=>!s.course.read.includes(key))
 }
+
+const journey=Object.keys(branches).flatMap(k=>Object.keys(levels).filter(l=>l[0]===k))
+const chapterLines={
+ A:'В архиве пропала запись о поставке. Проследи путь товара от накладной до регистра и разберись, как сохранить верные остатки.',
+ O:'Орвен прислал тебя вовремя! У пристани ждёт обоз. Проверим запасы и разберёмся, что и кому должна гильдия.',
+ B:'Караван добрался до крепости. Теперь каждая сделка должна найти своё место в книгах казны.',
+ R:'В казне сошлись суммы, но в долине пропали дни. Верни каждому работнику его время.',
+ P:'Часы снова идут. Теперь проследи, чтобы каждое поручение дошло до своего исполнителя.',
+ F:'За зеркалом видны записи Архива. Помоги мастерам работать с ними через формы и верни последнее воспоминание.'
+}
+function finished(l){
+ return !unread(l).length&&(l==='A1'?!!s.course.braceAward:trials[l].every(done))
+}
+function currentLevel(){return journey.find(l=>!finished(l))}
+function accessible(l){
+ return l===currentLevel()||finished(l)||levels[l].sources.some(k=>s.course.read.includes(k))||trials[l].some(done)
+}
+function nextTask(l){
+ return l==='A1'?braceCore.findIndex(x=>!completedBrace(s,x)):trials[l].findIndex(t=>!done(t))
+}

@@ -13,7 +13,7 @@ function braceIntro(n){
  ][n]
  page('Наруч ученика',`<img class="panorama" src="art/${img}.jpg" alt=""><h3>${people[npc]} · Великий архив</h3><p>${line}</p>`+b(next,n===2?'acceptBrace()':'braceIntro('+(n+1)+')','primary')+link('К разделу','branch','A')+(s.course.braceStarted?b('В журнал','braceBook()'):''))
 }
-function acceptBrace(){s.course.braceStarted=true;save();braceBook()}
+function acceptBrace(){s.course.braceStarted=true;save();resumeLevel('A1')}
 function braceBook(){
  if(unread('A1').length)return study('A1')
  const count=braceProgress(),next=braceCore.findIndex(x=>!completedBrace(s,x))
@@ -22,6 +22,7 @@ function braceBook(){
   return b((cleared?'✓ ':locked?'◇ ':'◆ ')+x.title+' · '+x.source,locked?'':'braceStep('+i+')','row '+(next===i?'primary':'paper'))
  })
  page('Наруч ученика',`<small>ОБЩИЕ МЕХАНИЗМЫ　 /　 A1</small><h3>2. Практика · ${count} из 8 · ${count===8?'Поставка найдена':'Найти след поставки'}</h3><progress max="8" value="${count}"></progress>
+ ${s.course.braceAward?onward('A1'):''}
  <p>Работайте в учебной копии каркасной конфигурации из курса. Игра проверяет введённые ответы. Действия в 1С вы сверяете самостоятельно.</p>
  <details><summary>Исходное условие · G06</summary>${esc(originalReceipt())}</details>
  ${count===8?b('Финал · Руна прихода','braceEnd()','primary'):''}${rows.slice(0,8).join('')}
@@ -48,7 +49,7 @@ function braceStep(i){
  const draft=c.braceDraft?.[key]||[]
  const checks=x.checks.map((text,j)=>`<label><input type="checkbox" ${c.braceChecks?.includes(key+'-'+j)?'checked':''} onchange="braceTick(${i},${j},this.checked)"> ${text}</label>`).join('')
  const sample=i===6?illustration('G06',8):i===4?illustration('G03',1)+illustration('G03',2):''
- page(x.title,b('‹ Наруч ученика','braceBook()')+`<small>${i<8?'Этап '+(i+1)+' / 8':'Побочное поручение'} · ${x.source}</small>
+ page(x.title,(i<8?trail('A1',levels.A1.sources.length+i+1):'')+b('‹ Наруч ученика','braceBook()')+`<small>${i<8?'Этап '+(i+1)+' / 8':'Побочное поручение'} · ${x.source}</small>
  <section class="talk">${face(x.speaker)}<div><b>${people[x.speaker]}</b><p>${x.line}</p></div></section>
  <h3>${i===4?'Шкала времени':i===6||i===7?'1С:Предприятие':'Практика в Конфигураторе'}</h3><p>${x.work}</p>
  ${sample?'<div class="reader">'+sample+'</div>':''}
@@ -103,5 +104,5 @@ function braceGrade(e,i){
 function braceEnd(){
  if(braceProgress()!==8)return braceBook()
  const first=awardBrace(s);save()
- page('Руна прихода','<img class="panorama" src="art/eyren.jpg" alt="Эйрен с наручем">'+face(1)+'<h3>Орвен</h3><p>Вот она, пропавшая строка. Десять единиц. Теперь ты умеешь читать след документа. Береги наруч, Эйрен. На следующей странице книги проступил знак расхода.</p><h3>◆ Наруч ученика · Руна прихода</h3><p>'+(first?'+'+rewards.practice+' XP · +'+Math.ceil(rewards.practice/5)+' эйдаров':'Награда получена')+' · Практика подтверждена самостоятельно.</p>'+link('A2 · Две печати склада','level','A2')+b('Журнал A1','braceBook()'))
+ page('Руна прихода','<img class="panorama" src="art/eyren.jpg" alt="Эйрен с наручем">'+face(1)+'<h3>Орвен</h3><p>Вот она, пропавшая строка. Десять единиц. Теперь ты умеешь читать след документа. Береги наруч, Эйрен. На следующей странице книги проступил знак расхода.</p><h3>◆ Наруч ученика · Руна прихода</h3><p>'+(first?'+'+rewards.practice+' XP · +'+Math.ceil(rewards.practice/5)+' эйдаров':'Награда получена')+' · Практика подтверждена самостоятельно.</p>'+onward('A1')+b('Журнал A1','braceBook()'))
 }
