@@ -193,9 +193,9 @@ function diagnosticHtml(raw){
  }).join('')
 }
 function diagnostics(){
- page('Диагностика 1С',b('‹ Путь обучения','campaign()')+
+ page('Диагностика 1С',b('‹ Путь обучения','campaign()')+runPanel()+'<h3>Обзор разделов</h3>'+
  '<p>Проверьте учебную базу или движения одного документа. Эта проверка не начисляет опыт и не засчитывает билет.</p>'+
- '<a href="checker/Eydar.epf?v=2" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=2" download>Код проверки</a>'+
+ '<a href="checker/Eydar.epf?v=3" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=3" download>Код проверки</a>'+
  '<ol><li>В учебной копии откройте Eydar.epf через «Файл → Открыть» в 1С:Предприятии.</li><li>Для обзора оставьте оба поля пустыми. Для проверки документа укажите его полный номер и имя из Конфигуратора, например ПриходнаяНакладная или НачислениеЗарплаты.</li><li>Нажмите «Диагностика разделов» и сохраните JSON. Он содержит имена объектов, статусы и счётчики.</li></ol>'+
  '<label>Загрузить отчёт <input type="file" accept=".json,application/json" onchange="openDiagnostic(this)"></label>'+
  '<section id="diagnostic" aria-live="polite"></section><p>Проверяется наличие объектов и базовые свойства движений. Пустой раздел может быть нормой для каркаса. Суммы начислений, маршруты и поведение интерфейса требуют отдельных сценариев. Отчёт остаётся в браузере до выхода с экрана.</p>')

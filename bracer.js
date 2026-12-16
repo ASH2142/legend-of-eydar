@@ -128,3 +128,58 @@ function acceptReceipt(player,i,raw){
  }
  return {...report,first}
 }
+
+// Версия 3. Сценарии задаются данными. Внешняя обработка разрешает только известные операции.
+const receiptCases=[{qty:10,price:100,steps:['save','post','repost','unpost']}]
+const actionNames={save:'Запись черновика',post:'Проведение',repost:'Повторное проведение',unpost:'Отмена проведения'}
+function receiptPlan(attempt){
+ return {schema:3,kind:'exercise',runner:'receipt',attempt,cases:receiptCases}
+}
+function verifyRun(raw,attempt){
+ let data
+ try{data=JSON.parse(raw.replace(/^\uFEFF/,''))}catch{throw Error('Не удалось прочитать файл JSON.')}
+ if(data?.schema!==3||data.kind!=='result'||data.stage!=='receipt')throw Error('Выберите результат eydar-receipt.json из обработки версии 3.')
+ if(!validReceiptId(attempt)||data.attempt!==attempt)throw Error('Другая попытка. Выполните последнее скачанное задание.')
+ const requireMatch=value=>{if(!value)throw Error('Неполный отчёт или другой сценарий. Повторите проверку в 1С.')}
+ requireMatch(Array.isArray(data.results)&&data.results.length===receiptCases.length)
+ const rows=[]
+ for(const [index,spec] of receiptCases.entries()){
+  const run=data.results[index]
+  requireMatch(run?.qty===spec.qty&&run.price===spec.price&&Array.isArray(run.steps))
+  const n=run.steps.length
+  requireMatch(run.issue===''?n===spec.steps.length:n<spec.steps.length&&(run.issue===spec.steps[n]||(!n&&run.issue==='setup')))
+  for(const [i,step] of run.steps.entries()){
+   const action=spec.steps[i],posted=['post','repost'].includes(action)
+   const rules={posted:posted?'Документ должен быть проведён':'Проверьте отмену проведения',line:'Сверьте строку документа с контрольными данными',records:posted?'Должно быть ровно одно движение':'После записи или отмены движений быть не должно'}
+   if(posted)Object.assign(rules,{receipt:'Нужен активный приход',item:'Проверьте перенос номенклатуры',period:'Период должен совпадать с датой накладной',quantity:'Количество должно совпадать со строкой'})
+   requireMatch(step?.action===action&&step.checks&&Object.keys(step.checks).length===Object.keys(rules).length)
+   const failed=[]
+   for(const [k,msg] of Object.entries(rules)){
+    requireMatch(typeof step.checks[k]==='boolean')
+    if(!step.checks[k]&&(step.checks.records||['posted','line','records'].includes(k)))failed.push(msg)
+   }
+   rows.push({action,failed})
+  }
+  if(run.issue)rows.push({action:run.issue,failed:['Тест остановлен. Откройте сообщения 1С, исправьте ошибку и запустите задание повторно.']})
+ }
+ return rows
+}
+function importRun(player,raw){
+ const c=player.course,rows=verifyRun(raw,c.runAttempt)
+ const ok=rows.every(r=>!r.failed.length)
+ const eligible=braceCore.slice(0,6).every(x=>completedBrace(player,x))&&levels.A1.sources.every(k=>c.read.includes(k))
+ const before=player.xp
+ if(eligible){
+  for(const x of braceCore.slice(6)){
+   if(completedBrace(player,x))continue
+   c.history.push({id:x.test,ok,external:true,time:Date.now()})
+   if(!ok)break
+   c.braceChecks=[...new Set([...(c.braceChecks||[]),...x.checks.map((_,j)=>x.test+'-'+j)])]
+   if(!c.done.includes(x.test)){
+    c.done.push(x.test);player.xp+=rewards.basic;player.gold+=Math.ceil(rewards.basic/5)
+   }
+  }
+ }
+ if(ok)delete c.runAttempt
+ return {rows,ok,eligible,earned:player.xp-before}
+}
