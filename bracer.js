@@ -104,7 +104,8 @@ function receiptReport(raw,i){
  if(![6,7].includes(i))throw Error('Неизвестный этап.')
  let data
  try{data=JSON.parse(raw.replace(/^\uFEFF/,''))}catch{throw Error('Не удалось прочитать JSON. Сохраните отчёт заново.')}
- if(data?.schema!==1||!validReceiptId(data.documentId))throw Error('Нужен файл из обработки «Эйдар», версия 1.')
+ requireChecker(data)
+ if(data?.schema!==1||!validReceiptId(data.documentId))throw Error('Загрузите отчёт по номеру накладной.')
  if(data.stage!==(i===6?'saved':'posted'))throw Error(i===6?'Сначала запишите накладную без проведения и выгрузите черновик.':'Проведите накладную и сохраните новый отчёт.')
  const keys=Object.keys(receiptChecks).slice(0,i===6?3:7)
  if(!data.checks||Object.keys(data.checks).length!==keys.length||keys.some(k=>typeof data.checks[k]!=='boolean'))throw Error('Состав проверок не совпадает. Запустите обработку ещё раз.')
@@ -132,14 +133,28 @@ function acceptReceipt(player,i,raw){
 // Версия 3. Сценарии задаются данными. Внешняя обработка разрешает только известные операции.
 const receiptCases=[{qty:10,price:100,steps:['save','post','repost','unpost']}]
 const actionNames={save:'Запись черновика',post:'Проведение',repost:'Повторное проведение',unpost:'Отмена проведения'}
-function receiptPlan(attempt){
- return {schema:3,kind:'exercise',runner:'receipt',attempt,cases:receiptCases}
+const checkerVersion=4
+function requireChecker(data){
+ if(!Number.isSafeInteger(data?.version)||data.version<checkerVersion){
+  throw Error('Для проверки нужна Eydar.epf v'+checkerVersion+' или новее. Скачайте обработку и задание заново, затем сформируйте новый отчёт.')
+ }
 }
-function verifyRun(raw,attempt){
+function planFor(task,section,attempt){
+ const plan={schema:4,minVersion:checkerVersion,kind:'exercise',task,section,attempt,runner:'inspect'}
+ if(['receipt','builder-a1'].includes(task))Object.assign(plan,{runner:'receipt',cases:receiptCases})
+ return plan
+}
+function readResult(raw,attempt,task,stage){
  let data
  try{data=JSON.parse(raw.replace(/^\uFEFF/,''))}catch{throw Error('Не удалось прочитать файл JSON.')}
- if(data?.schema!==3||data.kind!=='result'||data.stage!=='receipt')throw Error('Выберите результат eydar-receipt.json из обработки версии 3.')
+ if(data?.kind==='exercise')throw Error('Это задание. Выберите результат, сохранённый обработкой.')
+ requireChecker(data)
+ if(data.schema!==4||data.kind!=='result'||data.task!==task||data.stage!==stage)throw Error('Отчёт другой версии формата или другого задания. Проверьте выбранный файл.')
  if(!validReceiptId(attempt)||data.attempt!==attempt)throw Error('Другая попытка. Выполните последнее скачанное задание.')
+ return data
+}
+function verifyRun(raw,attempt,task='receipt'){
+ const data=readResult(raw,attempt,task,'receipt')
  const requireMatch=value=>{if(!value)throw Error('Неполный отчёт или другой сценарий. Повторите проверку в 1С.')}
  requireMatch(Array.isArray(data.results)&&data.results.length===receiptCases.length)
  const rows=[]

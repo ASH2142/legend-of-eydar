@@ -132,6 +132,7 @@ function exercise(l,i){
  <button class="primary" id="check">Проверить</button>
  <div id="feedback" aria-live="polite"></div></form>
  <details ontoggle="if(this.open)assisted=true"><summary>Подсказка Люми</summary><p>${hint}</p></details>
+ ${runPanel(id,l[0])}
  <details class="reader" ontoggle="if(this.open)assisted=true"><summary>Открыть урок · ${esc(library.sources[key].title.split(': ').pop())}</summary>${library.sources[key].body}</details>`)
  if(seq)chooseStep(l,i)
 }
@@ -181,6 +182,7 @@ const diagnosticStatuses={ok:'✓ Проверено',fail:'Ошибка',missin
 function diagnosticHtml(raw){
  let data
  try{data=JSON.parse(raw.replace(/^\uFEFF/,''))}catch{throw Error('Выберите JSON из обработки «Эйдар».')}
+ requireChecker(data)
  const rows=data?.checks
  if(data?.schema!==2||!['overview','document'].includes(data.stage)||!Array.isArray(rows)||!rows.length||rows.length>3000||
   !rows.every(r=>r&&typeof r.section==='string'&&Object.hasOwn(branches,r.section)&&typeof r.status==='string'&&Object.hasOwn(diagnosticStatuses,r.status)&&
@@ -195,7 +197,7 @@ function diagnosticHtml(raw){
 function diagnostics(){
  page('Диагностика 1С',b('‹ Путь обучения','campaign()')+runPanel()+'<h3>Обзор разделов</h3>'+
  '<p>Проверьте учебную базу или движения одного документа. Эта проверка не начисляет опыт и не засчитывает билет.</p>'+
- '<a href="checker/Eydar.epf?v=3" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=3" download>Код проверки</a>'+
+ '<a href="checker/Eydar.epf?v=4" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=4" download>Код проверки</a>'+
  '<ol><li>В учебной копии откройте Eydar.epf через «Файл → Открыть» в 1С:Предприятии.</li><li>Для обзора оставьте оба поля пустыми. Для проверки документа укажите его полный номер и имя из Конфигуратора, например ПриходнаяНакладная или НачислениеЗарплаты.</li><li>Нажмите «Диагностика разделов» и сохраните JSON. Он содержит имена объектов, статусы и счётчики.</li></ol>'+
  '<label>Загрузить отчёт <input type="file" accept=".json,application/json" onchange="openDiagnostic(this)"></label>'+
  '<section id="diagnostic" aria-live="polite"></section><p>Проверяется наличие объектов и базовые свойства движений. Пустой раздел может быть нормой для каркаса. Суммы начислений, маршруты и поведение интерфейса требуют отдельных сценариев. Отчёт остаётся в браузере до выхода с экрана.</p>')
@@ -208,5 +210,76 @@ async function openDiagnostic(input){
   if(f.size>1048576)throw Error('Размер отчёта превышает 1 МБ.')
   box.innerHTML=diagnosticHtml(await f.text())
  }catch(e){box.textContent=e.message}
+ finally{input.value='';input.disabled=false}
+}
+
+const inspectionScope={
+ cancel:'Настройки проведения и удаления движений',
+ 'schema-a1':'Типы номенклатуры и количества в документе и регистре',
+ register:'Связь приходной и расходной накладных с регистром',
+ 'nav-a1':'Наличие подсистем и групп команд',
+ 'shortcut-a1':'Регистраторы и наличие форм расходной накладной',
+ 'console-a1':'Наличие встроенной консоли запросов',
+ 'demo-docs':'Документы Поступление и Продажа, реквизит Склад и табличная часть Строки'
+}
+function runPanel(task='receipt',section='A'){
+ const full=planFor(task,section,'').runner==='receipt'
+ const args="'"+task+"','"+section+"'"
+ const last=typeof s!=='undefined'&&s?.course?.lastChecker
+ const note=Number.isSafeInteger(last)?(last<checkerVersion?'Обновите обработку. ':'')+'Последний отчёт · v'+last:'Если версия уже подходит, повторно скачивать обработку не нужно.'
+ return '<section class="brief practice"><h3>Практика в Конфигураторе</h3>'+
+ (full?'<p>Автотест G06 · Запись, проведение, повторное проведение и отмена накладной на 10 штук по 100. В каркасе используйте СписокНоменклатуры.</p><p><b>Только в отдельной учебной базе.</b> Транзакция отменяется, внешние действия могут сохраниться.</p>':
+ '<p>Диагностика · '+(inspectionScope[task]||'Обзор объектов раздела «'+branches[section][0]+'»')+'. Результат справочный. Ответ на задание проверяется отдельно.</p>')+
+ '<p>Обновите конфигурацию учебной базы. Требуется Eydar.epf v'+checkerVersion+' или новее. '+note+'</p>'+
+ '<a href="checker/Eydar.epf?v='+checkerVersion+'" download="Eydar.epf">Скачать обработку · v'+checkerVersion+'</a>'+
+ b('Скачать задание JSON','downloadRun('+args+')','primary')+
+ '<p>В 1С откройте Eydar.epf через «Файл → Открыть». Выберите «Выполнить задание из JSON», укажите eydar-'+task+'-task.json и сохраните результат.</p>'+
+ '<label>Загрузить результат · eydar-'+(full?'receipt':'inspect')+'.json <input type="file" accept=".json,application/json" onchange="uploadRun(this,'+args+')"></label>'+
+ '<div id="runResult" aria-live="polite"></div></section>'
+}
+function downloadRun(task,section){
+ const c=s.course
+ const token=task==='receipt'?(c.runAttempt??=crypto.randomUUID()):((c.practiceTokens??={})[task]??=crypto.randomUUID())
+ save()
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(planFor(task,section,token))],{type:'application/json'}))
+ a.download='eydar-'+task+'-task.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+function inspectionResult(raw,token,task,section){
+ const data=readResult(raw,token,task,'inspect')
+ if(!Array.isArray(data.checks)||!data.checks.length||data.checks.length>3000||!data.checks.every(r=>r?.section===section&&typeof r.label==='string'&&r.label.length<=300&&Number.isSafeInteger(r.count)&&r.count>=0&&typeof r.status==='string'&&(r.status==='info'||Object.hasOwn(diagnosticStatuses,r.status))))throw Error('Неверные данные раздела. Выполните задание ещё раз.')
+ return data.checks.map(r=>'<p>'+esc(r.label)+(r.status==='info'?'':' · '+diagnosticStatuses[r.status]+(r.count?' ('+r.count+')':''))+'</p>').join('')
+}
+async function uploadRun(input,task,section){
+ const f=input.files[0],player=s,box=document.querySelector('#runResult')
+ if(!f)return
+ input.disabled=true
+ try{
+  if(f.size>1048576)throw Error('Размер отчёта больше 1 МБ.')
+  const raw=await f.text()
+  if(!box.isConnected||s!==player)return
+  const data=JSON.parse(raw.replace(/^\uFEFF/,''))
+  if(data?.kind==='result'&&Number.isSafeInteger(data.version??data.schema)){
+   s.course.lastChecker=data.version??data.schema
+   save()
+  }
+  const token=s.course.practiceTokens?.[task]
+  let html
+  if(planFor(task,section,'').runner==='inspect'){
+   html=inspectionResult(raw,token,task,section)
+  }else{
+   const {rows,ok,eligible,earned}=task==='receipt'?importRun(player,raw):{rows:verifyRun(raw,token,task)}
+   save();root.querySelector('header').outerHTML=bar()
+   html=rows.map(({action,failed})=>'<p class="'+(failed.length?'error':'')+'">'+(failed.length?'✗ ':'✓ ')+(actionNames[action]||'Подготовка')+(failed.length?' · '+failed.join('. '):'')+'</p>').join('')
+   if(ok&&eligible){
+    html+='<h3>Этапы 7 и 8 пройдены'+(earned?' · +'+earned+' XP':'')+'</h3>'+b('К Орвену','braceEnd()','primary')
+    const next=document.querySelector('#brace-next')
+    if(next)next.innerHTML=''
+   }else if(ok)html+='<p>Тест пройден вне зачёта. Повторите после этапа 6.</p>'
+   else if(rows.some(r=>r.failed.length))html+='<p>После исправления используйте тот же файл задания.</p>'
+  }
+  box.innerHTML='<b>Отчёт Eydar.epf v'+data.version+'</b>'+html
+  box.scrollIntoView({block:'nearest'})
+ }catch(e){box.textContent=e instanceof SyntaxError?'Не удалось прочитать файл JSON.':e.message}
  finally{input.value='';input.disabled=false}
 }

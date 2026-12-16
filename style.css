@@ -118,3 +118,7 @@ details[hidden]{display:none!important}
 button.row,.talk>div{min-width:0;white-space:normal;overflow-wrap:anywhere}
 .chapter button:disabled,.row.paper:disabled{opacity:1;color:#74664e;background:#eee3cb;box-shadow:none}
 @media(max-width:600px){.trail{flex-wrap:wrap;gap:5px}.chapter{padding:6px}.talk button{max-width:100%}}
+.practice{margin:1.3em 0;overflow-wrap:anywhere}
+.practice a,.practice button{display:inline-block;margin:5px 12px 5px 0}
+.practice input{display:block;max-width:100%;margin-top:.6em}
+.practice label{cursor:pointer;background:#fff8;border:1px dashed #95774b}

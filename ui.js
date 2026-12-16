@@ -92,7 +92,8 @@ function task(i=s.step,sim=false){
  <details><summary>Исходное условие главы</summary>${tickets[quest.ticket].original}</details>
  <details ${s.mode===0?'open':''}><summary>Теория</summary>${theory}<pre>${esc(examples[id]||"")}</pre></details>
  ${id==="docs"?b(sim?"Перейти к Конфигуратору":"Нет 1С? Решить в браузере","task("+i+","+!sim+")"):""}
- <form onsubmit="submitTask(event)"><p><b>${prompt}</b></p>${controls}<div id="hint"></div><div id="result" aria-live="polite"></div><div id="actions"><button class="primary">Проверить</button> <button type="button" onclick="hint(true)">Подсказка Люми</button></div></form>`)
+ <form onsubmit="submitTask(event)"><p><b>${prompt}</b></p>${controls}<div id="hint"></div><div id="result" aria-live="polite"></div><div id="actions"><button class="primary">Проверить</button> <button type="button" onclick="hint(true)">Подсказка Люми</button></div></form>
+ ${runPanel('demo-'+id,'O')}`)
  if(type==='order')sequence()
  if(type==='code')highlight(root.querySelector('textarea'))
  hint(false)

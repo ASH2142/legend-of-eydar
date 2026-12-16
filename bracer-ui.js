@@ -53,6 +53,7 @@ function braceStep(i){
  page(x.title,(i<8?trail('A1',levels.A1.sources.length+i+1):'')+b('‹ Наруч ученика','braceBook()')+`<small>${i<8?'Этап '+(i+1)+' / 8':'Побочное поручение'} · ${x.source}</small>
  <section class="talk">${face(x.speaker)}<div><b>${people[x.speaker]}</b><p>${x.line}</p></div></section>
  <h3>${i===4?'Шкала времени':i===6||i===7?'1С:Предприятие':'Практика в Конфигураторе'}</h3><p>${x.work}</p>
+ ${runPanel(x.test,'A')}
  ${sample?'<div class="reader">'+sample+'</div>':''}
  <details ontoggle="if(this.open)braceHelp(${i})"><summary>Подсказка Люми</summary>${x.hint}</details>
  ${[x.source,x.extra].filter(Boolean).map(k=>b('Открыть '+k,"braceHelp("+i+");lesson('A1','"+k+"',"+i+")")).join('')}
@@ -116,7 +117,7 @@ function receiptScreen(i){
   'Проверим, как меняется книга после каждой записи. Один автотест проверит оба этапа.'+'</p></div></section>'+
   runPanel()+'<details><summary>Проверить свою накладную по этапам</summary><h3>Практика в 1С · '+(posted?'Проведение':'Черновик')+'</h3>'+
   '<p>Работайте в учебной базе на каркасе 8.3.25.1445. Проверяющая обработка собрана в 1С 8.5.1.1302. Используйте её только в учебной копии.</p>'+
-  '<a href="checker/Eydar.epf?v=3" download="Eydar.epf">Скачать обработку «Эйдар» (.epf)</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=3" download>Код проверки</a>'+
+  '<a href="checker/Eydar.epf?v=4" download="Eydar.epf">Скачать обработку «Эйдар» (.epf)</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=4" download>Код проверки</a>'+
   '<ol><li>'+(posted?'Проведите накладную с предыдущего этапа.':'В режиме «1С:Предприятие» создайте приходную накладную. Одна строка Big (капилярная), 10 штук по 100, сумма 1 000. Нажмите «Записать».')+'</li>'+
   '<li>В 1С выберите «Файл → Открыть», откройте Eydar.epf и укажите номер накладной со всеми нулями.</li>'+
   '<li>Нажмите «Проверить и сохранить JSON». Загрузите полученный файл ниже. Он содержит только идентификатор документа, этап, версию и результаты проверок.</li></ol>'+
@@ -146,40 +147,4 @@ async function loadReceipt(input,i){
   receiptNext(i)
  }catch(e){box.textContent=e.message}
  finally{input.value='';input.disabled=false}
-}
-
-function runPanel(){
- return '<section class="brief"><h3>Автотест · Приходная накладная</h3>'+
- '<p>Реализуйте проведение по G06 в Конфигураторе и обновите конфигурацию базы. В каркасе табличная часть называется СписокНоменклатуры.</p>'+
- '<p>Обработка создаст товар и накладную на 10 штук по 100, запишет документ, проведёт дважды и отменит проведение. Проверим, не задвоились ли движения. Повторное проведение и отмена — дополнительные проверки игры.</p>'+
- '<p><b>Только для изолированной учебной копии.</b> Транзакция отменяется. Отключите обмены и внешние вызовы в учебной базе, их последствия могут сохраниться.</p>'+
- '<p><a download="Eydar.epf" href="checker/Eydar.epf?v=3">1. Скачать Eydar.epf · версия 3</a></p>'+
- b('2. Скачать задание JSON','downloadRun()','primary')+
- '<p>3. В режиме «1С:Предприятие» откройте Eydar.epf. Нажмите «Выполнить задание из JSON», выберите eydar-task.json и сохраните результат.</p>'+
- '<label>4. Загрузить eydar-receipt.json <input type="file" accept=".json,application/json" onchange="uploadRun(this)"></label>'+
- '<div id="runResult" aria-live="polite"></div></section>'
-}
-function downloadRun(){
- s.course.runAttempt??=crypto.randomUUID()
- save()
- const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob([JSON.stringify(receiptPlan(s.course.runAttempt))],{type:'application/json'}))
- a.download='eydar-task.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
-}
-async function uploadRun(input){
- const f=input.files[0],player=s,box=document.querySelector('#runResult')
- if(!f)return
- input.disabled=true
- try{
-  if(f.size>65536)throw Error('Размер отчёта больше 64 КБ.')
-  const raw=await f.text()
-  if(!box.isConnected||s!==player)return
-  const {rows,ok,eligible,earned}=importRun(player,raw)
-  save();root.querySelector('header').outerHTML=bar()
-  box.innerHTML=rows.map(({action,failed})=>'<p class="'+(failed.length?'error':'')+'">'+(failed.length?'✗ ':'✓ ')+(actionNames[action]||'Подготовка')+(failed.length?' · '+failed.join('. '):'')+'</p>').join('')+
-   (ok?(eligible?'<h3>Этапы 7 и 8 пройдены'+(earned?' · +'+earned+' XP':'')+'</h3>'+b('К Орвену','braceEnd()','primary'):'<p>Проверка пройдена. Для зачёта сначала завершите уроки и этапы 1–6, затем повторите тест.</p>'):'<p>После исправления используйте тот же файл задания.</p>')
-  if(ok&&eligible&&document.querySelector('#brace-next'))document.querySelector('#brace-next').innerHTML=''
-  box.scrollIntoView({block:'nearest'})
- }catch(e){box.textContent=e.message}
- finally{input.disabled=false;input.value=''}
 }
