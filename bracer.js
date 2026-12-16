@@ -133,22 +133,24 @@ function acceptReceipt(player,i,raw){
 // Версия 3. Сценарии задаются данными. Внешняя обработка разрешает только известные операции.
 const receiptCases=[{qty:10,price:100,steps:['save','post','repost','unpost']}]
 const actionNames={save:'Запись черновика',post:'Проведение',repost:'Повторное проведение',unpost:'Отмена проведения'}
-const checkerVersion=4
-function requireChecker(data){
- if(!Number.isSafeInteger(data?.version)||data.version<checkerVersion){
-  throw Error('Для проверки нужна Eydar.epf v'+checkerVersion+' или новее. Скачайте обработку и задание заново, затем сформируйте новый отчёт.')
+const checkerVersion=5
+function requireChecker(data,min=4){
+ if(!Number.isSafeInteger(data?.version)||data.version<min){
+  throw Error('Для проверки нужна Eydar.epf v'+min+' или новее. Скачайте обработку и задание заново, затем сформируйте новый отчёт.')
  }
 }
 function planFor(task,section,attempt){
- const plan={schema:4,minVersion:checkerVersion,kind:'exercise',task,section,attempt,runner:'inspect'}
+ const plan={schema:4,minVersion:4,kind:'exercise',task,section,attempt,runner:'inspect'}
  if(['receipt','builder-a1'].includes(task))Object.assign(plan,{runner:'receipt',cases:receiptCases})
+ if(['after','before','stock','service'].includes(task))Object.assign(plan,{runner:'stock',minVersion:5})
+ if(['priority','dispatch','expense'].includes(task))Object.assign(plan,{runner:'warehouses',minVersion:5})
  return plan
 }
 function readResult(raw,attempt,task,stage){
  let data
  try{data=JSON.parse(raw.replace(/^\uFEFF/,''))}catch{throw Error('Не удалось прочитать файл JSON.')}
  if(data?.kind==='exercise')throw Error('Это задание. Выберите результат, сохранённый обработкой.')
- requireChecker(data)
+ requireChecker(data,planFor(task,null,attempt).minVersion)
  if(data.schema!==4||data.kind!=='result'||data.task!==task||data.stage!==stage)throw Error('Отчёт другой версии формата или другого задания. Проверьте выбранный файл.')
  if(!validReceiptId(attempt)||data.attempt!==attempt)throw Error('Другая попытка. Выполните последнее скачанное задание.')
  return data
@@ -197,4 +199,57 @@ function importRun(player,raw){
  }
  if(ok)delete c.runAttempt
  return {rows,ok,eligible,earned:player.xp-before}
+}
+
+function operationalResult(raw,token,task){
+ const {runner}=planFor(task,null,token)
+ const {results:r}=readResult(raw,token,task,runner)
+ const rows=[],add=(ok,label)=>rows.push({ok,label})
+ const invalid=()=>{throw Error('Неполный отчёт по оперативному учёту. Повторите проверку.')}
+ if(runner==='warehouses'){
+  const errors={schema:'Проверьте Склады и ПриоритетыСкладов по O11',setup:'Три прихода должны дать 21 штуку',post:'Не удалось провести продажу 16 штук',records:'Проверьте склад, сумму, товар, период и направление расхода'}
+  if(!r||!Array.isArray(r.rows)||r.rows.length!==3)invalid()
+  if(r.issue!==''){
+   if(!Object.hasOwn(errors,r.issue))invalid()
+   add(false,errors[r.issue])
+   return rows
+  }
+  for(const [i,[qty,price,priority,sold]] of [[10,10000,3,10],[5,11000,1,5],[6,11500,2,1]].entries()){
+   const x=r.rows[i]
+   if(!x||x.qty!==qty||x.price!==price||x.priority!==priority||![x.sold,x.cost].every(Number.isFinite))invalid()
+   add(x.sold===sold&&x.cost===sold*price,'Склад '+(i+1)+' · списано '+x.sold+' шт. на '+x.cost+' ₽, ожидается '+sold+' шт. на '+sold*price+' ₽')
+  }
+  if(!Number.isFinite(r.balance))invalid()
+  add(r.balance===5,'Осталось '+r.balance+' шт. из 21, должно остаться 5')
+  return rows
+ }
+ if(runner!=='stock'||!Array.isArray(r)||r.length!==2||r[0]?.scenario!=='sale'||r[1]?.scenario!=='shortage')invalid()
+ const [sale,short]=r
+ for(const x of r){
+  if(x.issue==='setup'){
+   add(false,task==='before'?'Проверьте оба прихода и ресурс Сумма по G09':'Проверьте приход 10 штук по G06'+(task==='service'?' и признак услуги по O01':''))
+   return rows
+  }
+  if(x.initial!==10)invalid()
+ }
+ add(true,'Начальный остаток 10 шт.')
+ for(const step of ['post','repost','unpost']){
+  if(sale.issue===step){
+   add(false,actionNames[step]+' прервано. Проверьте режим блокировок'+(task==='before'?', ресурс Сумма':'')+' и сообщения в 1С.')
+   break
+  }
+  const check=sale[step],expected=step==='unpost'?10:task==='before'&&step==='post'?5:0
+  if(!Number.isFinite(check?.balance)||typeof check.movements!=='boolean')invalid()
+  if(task==='before'){
+   const cost=(10-expected)*160
+   if(!Number.isFinite(check.cost))invalid()
+   add(check.cost===cost,actionNames[step]+' · сумма расхода '+check.cost+' ₽, ожидается '+cost+' ₽')
+  }
+  add(check.movements&&check.balance===expected,actionNames[step]+' · остаток '+check.balance+' шт., ожидается '+expected+
+    (check.movements?'':step==='unpost'?' · остались движения или признак проведения':' · проверьте товар, период, направление и сумму количеств'+(task==='service'?' без доставки':'')))
+ }
+ if(!['','post','repost','unpost'].includes(sale.issue)||!['','allowed','post','shortage'].includes(short.issue))invalid()
+ if(short.issue===''&&short.refused!==true)invalid()
+ add(short.issue==='',short.issue===''?'Продажа 11 из 10 отклонена с сообщением о нехватке 1 шт.':short.issue==='allowed'?'Продажа 11 из 10 прошла. Проверьте суммирование строк и Отказ.':'Отказ из-за нехватки не подтверждён. Проверьте ошибки 1С и сообщение с названием товара и количеством по образцу G08.')
+ return rows
 }

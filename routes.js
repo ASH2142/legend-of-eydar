@@ -195,9 +195,9 @@ function diagnosticHtml(raw){
  }).join('')
 }
 function diagnostics(){
- page('Диагностика 1С',b('‹ Путь обучения','campaign()')+runPanel()+'<h3>Обзор разделов</h3>'+
+ page('Диагностика 1С',b('‹ Путь обучения','campaign()')+runPanel()+runPanel('stock','O')+runPanel('before','A')+runPanel('service','O')+runPanel('dispatch','O')+'<h3>Обзор разделов</h3>'+
  '<p>Проверьте учебную базу или движения одного документа. Эта проверка не начисляет опыт и не засчитывает билет.</p>'+
- '<a href="checker/Eydar.epf?v=4" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=4" download>Код проверки</a>'+
+ '<a href="checker/Eydar.epf?v=5" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=5" download>Код проверки</a>'+
  '<ol><li>В учебной копии откройте Eydar.epf через «Файл → Открыть» в 1С:Предприятии.</li><li>Для обзора оставьте оба поля пустыми. Для проверки документа укажите его полный номер и имя из Конфигуратора, например ПриходнаяНакладная или НачислениеЗарплаты.</li><li>Нажмите «Диагностика разделов» и сохраните JSON. Он содержит имена объектов, статусы и счётчики.</li></ol>'+
  '<label>Загрузить отчёт <input type="file" accept=".json,application/json" onchange="openDiagnostic(this)"></label>'+
  '<section id="diagnostic" aria-live="polite"></section><p>Проверяется наличие объектов и базовые свойства движений. Пустой раздел может быть нормой для каркаса. Суммы начислений, маршруты и поведение интерфейса требуют отдельных сценариев. Отчёт остаётся в браузере до выхода с экрана.</p>')
@@ -223,19 +223,20 @@ const inspectionScope={
  'demo-docs':'Документы Поступление и Продажа, реквизит Склад и табличная часть Строки'
 }
 function runPanel(task='receipt',section='A'){
- const full=planFor(task,section,'').runner==='receipt'
+ const {runner,minVersion}=planFor(task,section,'')
+ const operational=['stock','warehouses'].includes(runner)
  const args="'"+task+"','"+section+"'"
  const last=typeof s!=='undefined'&&s?.course?.lastChecker
- const note=Number.isSafeInteger(last)?(last<checkerVersion?'Обновите обработку. ':'')+'Последний отчёт · v'+last:'Если версия уже подходит, повторно скачивать обработку не нужно.'
+ const note=Number.isSafeInteger(last)?(last<minVersion?'Обновите обработку. ':'')+'Последний отчёт · v'+last:'Если версия уже подходит, повторно скачивать обработку не нужно.'
  return '<section class="brief practice"><h3>Практика в Конфигураторе</h3>'+
- (full?'<p>Автотест G06 · Запись, проведение, повторное проведение и отмена накладной на 10 штук по 100. В каркасе используйте СписокНоменклатуры.</p><p><b>Только в отдельной учебной базе.</b> Транзакция отменяется, внешние действия могут сохраниться.</p>':
+ (operational?operationalBrief(task,runner):runner==='receipt'?'<p>Автотест G06 · Запись, проведение, повторное проведение и отмена накладной на 10 штук по 100. В каркасе используйте СписокНоменклатуры.</p><p><b>Только в отдельной учебной базе.</b> Транзакция отменяется, внешние действия могут сохраниться.</p>':
  '<p>Диагностика · '+(inspectionScope[task]||'Обзор объектов раздела «'+branches[section][0]+'»')+'. Результат справочный. Ответ на задание проверяется отдельно.</p>')+
- '<p>Обновите конфигурацию учебной базы. Требуется Eydar.epf v'+checkerVersion+' или новее. '+note+'</p>'+
+ '<p>Обновите конфигурацию учебной базы. Требуется Eydar.epf v'+minVersion+' или новее. '+note+'</p>'+
  '<a href="checker/Eydar.epf?v='+checkerVersion+'" download="Eydar.epf">Скачать обработку · v'+checkerVersion+'</a>'+
  b('Скачать задание JSON','downloadRun('+args+')','primary')+
  '<p>В 1С откройте Eydar.epf через «Файл → Открыть». Выберите «Выполнить задание из JSON», укажите eydar-'+task+'-task.json и сохраните результат.</p>'+
- '<label>Загрузить результат · eydar-'+(full?'receipt':'inspect')+'.json <input type="file" accept=".json,application/json" onchange="uploadRun(this,'+args+')"></label>'+
- '<div id="runResult" aria-live="polite"></div></section>'
+ '<label>Загрузить результат · eydar-'+runner+'.json <input type="file" accept=".json,application/json" onchange="uploadRun(this,'+args+')"></label>'+
+ '<div class="runResult" aria-live="polite"></div></section>'
 }
 function downloadRun(task,section){
  const c=s.course
@@ -251,7 +252,7 @@ function inspectionResult(raw,token,task,section){
  return data.checks.map(r=>'<p>'+esc(r.label)+(r.status==='info'?'':' · '+diagnosticStatuses[r.status]+(r.count?' ('+r.count+')':''))+'</p>').join('')
 }
 async function uploadRun(input,task,section){
- const f=input.files[0],player=s,box=document.querySelector('#runResult')
+ const f=input.files[0],player=s,box=input.closest('.practice').querySelector('.runResult')
  if(!f)return
  input.disabled=true
  try{
@@ -265,7 +266,12 @@ async function uploadRun(input,task,section){
   }
   const token=s.course.practiceTokens?.[task]
   let html
-  if(planFor(task,section,'').runner==='inspect'){
+  const {runner}=planFor(task,section,'')
+  if(['stock','warehouses'].includes(runner)){
+   const rows=operationalResult(raw,token,task)
+   html=rows.map(({ok,label})=>'<p class="'+(ok?'':'error')+'">'+(ok?'✓ ':'✗ ')+esc(label)+'</p>').join('')
+   html+=rows.every(r=>r.ok)?'<b>Контрольный пример пройден.</b>':'<p>Исправьте проведение в Конфигураторе и повторите тест с тем же заданием.</p>'
+  }else if(runner==='inspect'){
    html=inspectionResult(raw,token,task,section)
   }else{
    const {rows,ok,eligible,earned}=task==='receipt'?importRun(player,raw):{rows:verifyRun(raw,token,task)}
@@ -282,4 +288,15 @@ async function uploadRun(input,task,section){
   box.scrollIntoView({block:'nearest'})
  }catch(e){box.textContent=e instanceof SyntaxError?'Не удалось прочитать файл JSON.':e.message}
  finally{input.value='';input.disabled=false}
+}
+
+function operationalBrief(task,runner){
+ const service=task==='service'
+ const text=runner==='warehouses'
+  ?'<h4>O11 · Списание с трёх складов</h4><p>Настройте Склад в шапке обеих накладных, справочник Склады и независимый регистр сведений ПриоритетыСкладов с измерением Склад и ресурсом Приоритет. В ОстаткиНоменклатуры добавьте измерение Склад и ресурс Сумма. Реализуйте проведение по O11.</p>'+stockTable+'<p>Обработка создаст эти остатки и продаст 16 штук по 14 000 ₽ со склада 1. Проверим расход по складам и общий остаток.</p>'
+  :'<h4>'+(service?'O01 · Товар и доставка':task==='before'?'G09 · Средняя себестоимость':'G08 · Контроль остатков')+'</h4><p>Реализуйте приход по G06 и расход по '+(task==='before'?'G09':'G08')+'. Проверьте управляемый режим блокировок и регистраторов ОстаткиНоменклатуры.</p>'+
+   (service?'<p>В Номенклатуре заполните ВидНоменклатуры или признак Услуга. В расход добавим доставку без запаса. Она не должна попасть в ОстаткиНоменклатуры. Регистр продаж здесь не проверяется.</p>':'')+
+   (task==='before'?'<p>Добавьте ресурс Сумма и заполняйте его при приходе. Тест примет 4 шт. по 100 ₽ и 6 по 200 ₽, спишет 4 + 1, изменит расход на 4 + 6 и отменит проведение. Отдельно проверим отказ при попытке списать 11 шт.</p>':
+   '<p>Обработка примет 10 штук по 100 ₽. В первой накладной две строки одного товара, 4 и 6. Проверим проведение, перепроведение и отмену. В другой попытке запросим 4 и 7. Нужен отказ с сообщением о недостающей единице по образцу урока.</p>')
+ return text+'<p><b>Только в отдельной учебной базе.</b> Тест отменяет транзакцию. Файлы и внешние вызовы не откатываются. Проверяем результат проведения без зачёта билета и XP.</p>'
 }
