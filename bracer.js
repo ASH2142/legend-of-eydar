@@ -133,7 +133,7 @@ function acceptReceipt(player,i,raw){
 // Версия 3. Сценарии задаются данными. Внешняя обработка разрешает только известные операции.
 const receiptCases=[{qty:10,price:100,steps:['save','post','repost','unpost']}]
 const actionNames={save:'Запись черновика',post:'Проведение',repost:'Повторное проведение',unpost:'Отмена проведения'}
-const checkerVersion=6
+const checkerVersion=7
 function requireChecker(data,min=4){
  if(!Number.isSafeInteger(data?.version)||data.version<min){
   throw Error('Для проверки нужна Eydar.epf v'+min+' или новее. Скачайте обработку и задание заново, затем сформируйте новый отчёт.')
@@ -145,6 +145,7 @@ function planFor(task,section,attempt){
  if(['after','before','stock','service'].includes(task))Object.assign(plan,{runner:'stock',minVersion:5})
  if(['priority','dispatch','expense'].includes(task))Object.assign(plan,{runner:'warehouses',minVersion:5})
  if(Object.hasOwn(batchProfiles,task))Object.assign(plan,{runner:'batches',minVersion:6})
+ if(Object.hasOwn(supplyProfiles,task))Object.assign(plan,{runner:'supply',minVersion:7})
  return plan
 }
 function readResult(raw,attempt,task,stage){
@@ -311,6 +312,63 @@ function batchResult(raw,token,task){
     check(qty===q&&sum===q*c,name+' · партия '+k+' — списано '+qty+' шт. на '+sum+' ₽, ожидается '+q+' шт. на '+q*c+' ₽')
    }
   })
+ })
+ return rows
+}
+
+const supplyProfiles={
+ order:{
+  title:'O07 · Закупка под заказ',
+  setup:'Создайте ЗаказКлиента, регистры ЗаказыКлиентов и ОстаткиНоменклатуры по O06. ЗаказКлиента укажите в строках прихода и шапке расхода. Реализуйте проведение по O07.',
+  story:'Два покупателя заказали по 10 единиц одного товара. Первому закупим 4 по 100 ₽ и 6 по 200 ₽, второму 5 по 300 ₽. Отгрузим первому 5 штук. Сверим количество и стоимость по каждому заказу.',
+  reject:'Дополнительная закупка одной штуки для уже обеспеченного первого заказа',
+  checks:{firstQty:['Запас первого заказа',5],firstCost:['Стоимость первого запаса, ₽',800],secondQty:['Запас второго заказа',5],secondCost:['Стоимость второго запаса, ₽',1500],firstOpen:['Осталось отгрузить первому',5],secondOpen:['Осталось отгрузить второму',10]}
+ },
+ kit:{
+  title:'G21 · Сборка при продаже',
+  setup:'Настройте ВидНоменклатуры со значением Комплект. Создайте ИзменениеСоставаКомплекта, его табличную часть Состав с полями Комплектующая и Количество и регистр СоставКомплекта по G19. Реализуйте расход по G21.',
+  story:'На стеллаж нужны 4 стойки, 5 полок и 20 болтов. На складе 8 стоек, 15 полок и 30 болтов. Продадим один стеллаж без предварительной сборки. Сверим остатки.',
+  reject:'Продажа стеллажа и ещё 11 болтов из исходного запаса',
+  checks:{posts:['Стойки',4],shelves:['Полки',10],bolts:['Болты',10],kits:['Готовые стеллажи',0]}
+ },
+ properties:{
+  title:'G33 · Свойства товаров',
+  setup:'Разрешите строковые значения в ПВХ СвойстваОбъектов. Настройте независимый непериодический регистр ЗначенияСвойствОбъектов с измерениями Объект, Свойство и ресурсом ЗначениеСвойства.',
+  story:'У двух товаров зададим регион «Север» и «Юг». Изменим первый на «Запад» и повторно прочитаем оба значения. Проверяем хранение свойств. Формы и отчёты в этот тест не входят.',
+  checks:{updated:['Регион первого товара обновился',true],isolated:['Регион второго товара сохранился',true]}
+ },
+ expiry:{
+  title:'ОУ 13 · Сроки годности оборудования',
+  setup:'Используйте СрокЭксплуатацииДней в Номенклатуре, СрокГодности в днях в строке прихода и дату в ОстаткиНоменклатуры. Документ ВводВЭксплуатацию с табличной частью СписокНоменклатуры переносит оборудование в регистр Оборудование с датами СрокГодности и СрокЭксплуатации.',
+  story:'1, 2 и 3 января примем по устройству за 100 ₽ со сроками годности 90, 30 и 1 день. 6 января введём одно в эксплуатацию на 10 дней. Выберите годное устройство с ближайшей датой истечения. Ежемесячное выбытие в этот тест не входит.',
+  reject:'Ввод всех трёх устройств 6 января',
+  checks:{expiry:['Списано устройство с ближайшим допустимым сроком',true],serviceLife:['Срок эксплуатации отсчитан от даты ввода',true],transfer:['Перенесены количество, сумма и срок годности',true]}
+ }
+}
+function supplyResult(raw,token,task){
+ const {results}=readResult(raw,token,task,'supply')
+ const {checks,reject}=supplyProfiles[task]
+ const errors={schema:'Сверьте объекты конфигурации с описанием и проверьте сообщения 1С.',purchase:'Ошибка проведения прихода. Проверьте реквизиты строк и движения.',sale:'Не удалось провести расход или ввод в эксплуатацию.',records:'Не удалось прочитать движения. Проверьте поля и регистраторов.',refusal:'Отказ не подтверждён. Проверьте причину и сообщение с названием товара.',allowed:'Операция прошла, хотя ожидался отказ.'}
+ function validate(ok){if(!ok)throw Error('Неполный отчёт по заданию. Выполните проверку ещё раз.')}
+ validate(Array.isArray(results)&&results.length===(reject?2:1))
+ const rows=[]
+ results.forEach((r,i)=>{
+  validate(r?.negative===!!i&&typeof r.issue==='string'&&r.values&&typeof r.values==='object')
+  if(r.issue){
+   validate(Object.hasOwn(errors,r.issue))
+   rows.push({ok:false,label:(i?reject+'. ':'')+errors[r.issue]})
+   return
+  }
+  if(i){
+   validate(r.values.refused===true)
+   rows.push({ok:true,label:reject+' — получен отказ 1С'})
+   return
+  }
+  for(const [key,[label,expected]] of Object.entries(checks)){
+   const actual=r.values[key]
+   validate(typeof expected==='number'?Number.isFinite(actual):typeof actual==='boolean')
+   rows.push({ok:actual===expected,label:typeof expected==='number'?label+' · получено '+actual+', ожидается '+expected:label})
+  }
  })
  return rows
 }
