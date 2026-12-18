@@ -133,7 +133,7 @@ function acceptReceipt(player,i,raw){
 // Версия 3. Сценарии задаются данными. Внешняя обработка разрешает только известные операции.
 const receiptCases=[{qty:10,price:100,steps:['save','post','repost','unpost']}]
 const actionNames={save:'Запись черновика',post:'Проведение',repost:'Повторное проведение',unpost:'Отмена проведения'}
-const checkerVersion=8
+const checkerVersion=9
 function requireChecker(data,min=4){
  if(!Number.isSafeInteger(data?.version)||data.version<min){
   throw Error('Для проверки нужна Eydar.epf v'+min+' или новее. Скачайте обработку и задание заново, затем сформируйте новый отчёт.')
@@ -147,6 +147,7 @@ function planFor(task,section,attempt){
  if(Object.hasOwn(batchProfiles,task))Object.assign(plan,{runner:'batches',minVersion:6})
  if(Object.hasOwn(supplyProfiles,task))Object.assign(plan,{runner:'supply',minVersion:7})
  if(Object.hasOwn(moneyProfiles,task))Object.assign(plan,{runner:'money',minVersion:8})
+ if(Object.hasOwn(detailProfiles,task))Object.assign(plan,{runner:"detail",minVersion:9})
  return plan
 }
 function readResult(raw,attempt,task,stage){
@@ -450,4 +451,37 @@ function moneyResult(raw,token,task){
   }
  })
  return rows
+}
+
+const detailProfiles={
+ round:{title:'G12–G13 · Последняя копейка',
+ story:'Мира продала все три ручки. Две купили по 33 ₽, третью за 34 ₽. Спишите по одной в трёх строках одной накладной. При повторном проведении стоимость не должна удваиваться. После отмены верните весь запас.',
+ setup:'В регистре остатков ОстаткиНоменклатуры нужны измерение Номенклатура и ресурсы Количество и Сумма. Обработка создаёт обе приходные накладные и одну расходную.',
+ checks:Object.fromEntries(['post','repost','unpost'].flatMap((step,i)=>{
+  const title=['Проведение','Повторное проведение','Отмена проведения'][i]+' · '
+  return [['Valid',i===2?'движений нет':'количество списано верно',true],['Amount','сумма расхода',i===2?0:100],['Qty','остаток в штуках',i===2?3:0],['Balance','остаток в рублях',i===2?100:0]].map(([key,label,target])=>[step+key,[title+label,target]])
+ }))},
+ 'print-sale':{title:'G18 · Печать накладной',
+ story:'У Миры товар записан дважды. Одна штука по 100 ₽ и ещё две по 140 ₽. В печатной форме объедините строки товара, выведите суммарное количество, простое среднее двух цен и полную сумму. Исключите товары других накладных.',
+ setup:'В модуле менеджера РасходнойНакладной нужна экспортная процедура Печать(Ссылка, ТабДок). В одной строке выведите наименование и три числа в отдельных ячейках без единиц измерения. Предел примера — 500 строк и 100 столбцов. Проверяем значения в строке, расположение колонок и оформление проверьте сами.',
+ checks:{rows:['Строк с товаром',1],filtered:['Нет товара из другой накладной',true],quantity:['Количество 3',true],price:['Средняя цена 120 ₽',true],amount:['Сумма 380 ₽',true]}},
+ lock:{title:'G11 · Два покупателя на один запас',
+ story:'Два купца одновременно покупают по шесть единиц одного товара. В наличии десять. Разрешите одну продажу и отклоните вторую без движений.',
+ setup:'Используйте регистр ОстаткиНоменклатуры с измерением Номенклатура и ресурсом Количество. В двух сеансах откройте одну и ту же копию базы.',
+ checks:{posted:['Проведено расходных накладных',1],clean:['Списано 6 штук, у второй накладной нет движений',true],registrars:['Регистраторов активных движений',2],balance:['Остаток в штуках',4]}}
+}
+function detailResult(raw,token,task){
+ const result=readResult(raw,token,task,'detail').results
+ const errors={number:'Укажите полный номер одной проведённой приходной накладной.',receipt:'Проверьте приход одной строкой на 10 штук и его движение.',drafts:'Нужны ровно две расходные накладные позже прихода, каждая с одной строкой на 6 штук.',setup:'Проверьте создание товара и приходных накладных.',post:'Проверьте проведение расходной накладной.',repost:'Проверьте повторное проведение.',unpost:'Проверьте отмену проведения.',print:'Проверьте экспорт процедуры Печать и размер табличного документа.'}
+ if(!result||Array.isArray(result)||typeof result.issue!=='string'||!result.values||typeof result.values!=='object'||Array.isArray(result.values))throw Error('Повреждены результаты проверки.')
+ if(result.issue){
+  if(!Object.hasOwn(errors,result.issue))throw Error('Неизвестный этап проверки.')
+  return [{ok:false,label:errors[result.issue]}]
+ }
+ return Object.entries(detailProfiles[task].checks).map(([key,[name,target]])=>{
+  const value=result.values[key]
+  if(typeof value!==typeof target)throw Error('В отчёте отсутствует показатель «'+name+'» или неверен его тип.')
+  const ok=value===target
+  return {ok,label:name+(typeof target==='number'?' — '+value+(ok?'':' (ожидается '+target+')'):'')}
+ })
 }

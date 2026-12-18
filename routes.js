@@ -197,10 +197,10 @@ function diagnosticHtml(raw){
 function diagnostics(){
  page('Диагностика 1С',b('‹ Путь обучения','campaign()')+'<h3>Оперативный учёт</h3>'+[
  ['receipt','Приходная накладная'],['stock','Контроль остатков'],['before','Средняя себестоимость'],['service','Товары и услуги'],['dispatch','Приоритеты складов'],
- ...['lots','policy','manualLot','costs','itemCosts'].map(k=>[k,batchProfiles[k][0]]),...Object.entries({...supplyProfiles,...moneyProfiles}).map(([k,x])=>[k,x.title])
+ ...['lots','policy','manualLot','costs','itemCosts'].map(k=>[k,batchProfiles[k][0]]),...Object.entries({...supplyProfiles,...moneyProfiles,...detailProfiles}).map(([k,x])=>[k,x.title])
  ].map(([k,title])=>'<details class="brief"><summary>'+title+'</summary>'+runPanel(k,k==='receipt'?'A':'O')+'</details>').join('')+'<h3>Обзор разделов</h3>'+
  '<p>Проверьте учебную базу или движения одного документа. Эта проверка не начисляет опыт и не засчитывает билет.</p>'+
- '<a href="checker/Eydar.epf?v=8" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=8" download>Код проверки</a>'+
+ '<a href="checker/Eydar.epf?v=9" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=9" download>Код проверки</a>'+
  '<ol><li>В учебной копии откройте Eydar.epf через «Файл → Открыть» в 1С:Предприятии.</li><li>Для обзора оставьте оба поля пустыми. Для проверки документа укажите его полный номер и имя из Конфигуратора, например ПриходнаяНакладная или НачислениеЗарплаты.</li><li>Нажмите «Диагностика разделов» и сохраните JSON. Он содержит имена объектов, статусы и счётчики.</li></ol>'+
  '<label>Загрузить отчёт <input type="file" accept=".json,application/json" onchange="openDiagnostic(this)"></label>'+
  '<section id="diagnostic" aria-live="polite"></section><p>Проверяется наличие объектов и базовые свойства движений. Пустой раздел может быть нормой для каркаса. Суммы начислений, маршруты и поведение интерфейса требуют отдельных сценариев. Отчёт остаётся в браузере до выхода с экрана.</p>')
@@ -227,7 +227,7 @@ const inspectionScope={
 }
 function runPanel(task='receipt',section='A'){
  const {runner,minVersion}=planFor(task,section,'')
- const brief={supply:supplyBrief,batches:batchBrief,stock:operationalBrief,warehouses:operationalBrief,money:moneyBrief}[runner]
+ const brief={supply:supplyBrief,batches:batchBrief,stock:operationalBrief,warehouses:operationalBrief,money:moneyBrief,detail:detailBrief}[runner]
  const args="'"+task+"','"+section+"'"
  const last=typeof s!=='undefined'&&s?.course?.lastChecker
  const note=Number.isSafeInteger(last)?(last<minVersion?'Обновите обработку. ':'')+'Последний отчёт · v'+last:'Если версия уже подходит, повторно скачивать обработку не нужно.'
@@ -270,11 +270,11 @@ async function uploadRun(input,task,section){
   const token=s.course.practiceTokens?.[task]
   let html
   const {runner}=planFor(task,section,'')
-  const verify={supply:supplyResult,batches:batchResult,stock:operationalResult,warehouses:operationalResult,money:moneyResult}[runner]
+  const verify={supply:supplyResult,batches:batchResult,stock:operationalResult,warehouses:operationalResult,money:moneyResult,detail:detailResult}[runner]
   if(verify){
    const rows=verify(raw,token,task)
    html=rows.map(({ok,label})=>'<p class="'+(ok?'':'error')+'">'+(ok?'✓ ':'✗ ')+esc(label)+'</p>').join('')
-   html+=rows.every(r=>r.ok)?'<b>Контрольный пример пройден.</b>':'<p>Исправьте проведение в Конфигураторе и повторите тест с тем же заданием.</p>'
+   html+=rows.every(r=>r.ok)?'<b>Контрольный пример пройден.</b>':'<p>Проверьте подготовку базы и решение и повторите тест с тем же заданием.</p>'
   }else if(runner==='inspect'){
    html=inspectionResult(raw,token,task,section)
   }else{
@@ -335,4 +335,11 @@ function moneyBrief(task){
  return '<h4>'+x.title+'</h4><p>'+x.story+'</p><details><summary>Как подготовить базу</summary><p>'+
  (task==='budget'?'':'Используйте документы РасходнаяНакладная и ПриходДенег с полями Контрагент и СуммаПоДокументу. Ресурс регистра остатков Взаиморасчеты — Сумма. ')+x.setup+
  '</p></details><p><b>Работайте в отдельной учебной базе.</b> Обработка отменяет транзакцию. Файлы и внешние вызовы сохраняются. Это проверка сценария без зачёта билета и XP.</p>'
+}
+
+function detailBrief(task){
+ const x=detailProfiles[task]
+ return '<h4>'+x.title+'</h4><p>'+x.story+'</p><p><b>Работайте в отдельной учебной базе.</b> '+x.setup+'</p>'+
+ (task==='lock'?'<ol><li>Создайте новый товар и проведите приходную накладную одной строкой на 10 штук.</li><li>Запишите без проведения две расходные накладные с более поздней датой. В каждой оставьте одну строку на 6 штук этого товара.</li><li>Откройте разные накладные в двух сеансах и одновременно нажмите «Провести». Дождитесь ответа обоих сеансов.</li><li>В обработке укажите в поле номера полный номер приходной накладной, включая начальные нули. Запустите проверку.</li></ol><p>Обработка только читает итог. Одновременность попыток и причину отказа можно проверить по журналу регистрации. Документы останутся в учебной базе.</p>':'<p>Обработка сама создаёт пример и отменяет транзакцию. Файлы и внешние вызовы могут сохраниться.</p>')+
+ '<p>Самопроверка без зачёта билета и XP.</p>'
 }
