@@ -175,7 +175,7 @@ function courseStats(){
  return '<h3>Курс · '+c.done.length+'/'+all.length+' заданий</h3>'+meter(all)+'<p>Прочитано '+c.read.length+'/119 · Попыток '+c.history.length+' · Ошибок '+c.history.filter(x=>!x.ok).length+'</p>'+b('Разделы курса','campaign()')+'<details><summary>История курса</summary>'+c.history.slice().reverse().map(x=>{
  const t=all.find(t=>t[0]===x.id)
  return t?'<p>'+t[1]+' · '+(caseBook[t[0]]?.[0]||t[3])+(x.ok?' ✓':' ×')+(x.external?' · отчёт 1С':'')+(x.help?' · с разбором':'')+'</p>':''
- }).join('')+'</details><h3>Демолавка</h3>'
+ }).join('')+'</details>'+practiceSummary()+b('К проверкам в 1С','diagnostics()')+'<h3>Демолавка</h3>'
 }
 
 const diagnosticStatuses={ok:'✓ Проверено',fail:'Ошибка',missing:'Нет объекта',empty:'Нет данных',skip:'Не применяется',error:'Не удалось проверить'}
@@ -194,16 +194,41 @@ function diagnosticHtml(raw){
     list.map(r=>'<p class="'+(['error','fail'].includes(r.status)?'error':'')+'">'+esc(r.label)+' — '+diagnosticStatuses[r.status]+(['ok','fail'].includes(r.status)?' ('+r.count+')':'')+'</p>').join('')+'</details>'
  }).join('')
 }
-function diagnostics(){
- page('Диагностика 1С',b('‹ Путь обучения','campaign()')+'<h3>Оперативный учёт</h3>'+[
+function practiceCatalog(){
+ return [
  ['receipt','Приходная накладная'],['stock','Контроль остатков'],['before','Средняя себестоимость'],['service','Товары и услуги'],['dispatch','Приоритеты складов'],
  ...['lots','policy','manualLot','costs','itemCosts'].map(k=>[k,batchProfiles[k][0]]),...Object.entries({...supplyProfiles,...moneyProfiles,...detailProfiles}).map(([k,x])=>[k,x.title])
- ].map(([k,title])=>'<details class="brief"><summary>'+title+'</summary>'+runPanel(k,k==='receipt'?'A':'O')+'</details>').join('')+'<h3>Обзор разделов</h3>'+
+ ]
+}
+function practiceMark(k){
+ const last=s.course.practiceResults?.[k]
+ return last?(last.ok?'✓ Пройдено':'↻ Повторить')+' · v'+last.version+' · '+new Date(last.time).toLocaleDateString('ru'):'Без отчёта'
+}
+function practiceSummary(){
+ const list=practiceCatalog(),results=s.course.practiceResults||{}
+ const passed=list.filter(([k])=>results[k]?.ok).length
+ const repeat=list.filter(([k])=>results[k]?.ok===false)
+ return '<h3>Практика в 1С · '+passed+' из '+list.length+'</h3><p>Учитывается последний загруженный результат каждого примера. Это отдельные механизмы, для зачёта билета потребуется комплексная проверка.</p>'+
+ repeat.map(([k,title])=>link('Повторить · '+title,'diagnostics',0,k)).join('')
+}
+function practiceReading(k){
+ const key=practiceAliases[k]||k,code=practiceGuide[key]?.[0]||(['fifo','lifo'].includes(key)?'G14':null)
+ if(!code)return ''
+ return '<details><summary>Связанный урок '+code+' · '+shortTitle(code)+'</summary><section class="reader">'+library.sources[code].body+'</section></details>'
+}
+function diagnostics(ticket=0,focus=''){
+ const list=practiceCatalog().filter(([k])=>!ticket||practiceGuide[k][1].includes(ticket))
+ page('Диагностика 1С',b('‹ Путь обучения','campaign()')+'<div id="practiceSummary">'+practiceSummary()+'</div><h3>Оперативный учёт</h3>'+
+ '<label>Практика по теме билета <select onchange="diagnostics(Number(this.value))"><option value="0">Все примеры</option>'+
+ Array.from({length:16},(_,i)=>'<option value="'+(i+1)+'"'+(ticket===i+1?' selected':'')+'>Билет № '+(i+1)+'</option>').join('')+'</select></label>'+
+ (ticket?'<p>Подобрано примеров — '+list.length+'. Каждый запускается отдельно. Настройки базы могут отличаться от полного условия билета.</p>':'')+
+ list.map(([k,title])=>'<details class="brief" id="check-'+k+'"'+(focus===k?' open':'')+'><summary>'+title+' · <span class="practiceMark">'+practiceMark(k)+'</span></summary>'+practiceReading(k)+runPanel(k,k==='receipt'?'A':'O')+'</details>').join('')+'<h3>Обзор разделов</h3>'+
  '<p>Проверьте учебную базу или движения одного документа. Эта проверка не начисляет опыт и не засчитывает билет.</p>'+
  '<a href="checker/Eydar.epf?v=9" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=9" download>Код проверки</a>'+
  '<ol><li>В учебной копии откройте Eydar.epf через «Файл → Открыть» в 1С:Предприятии.</li><li>Для обзора оставьте оба поля пустыми. Для проверки документа укажите его полный номер и имя из Конфигуратора, например ПриходнаяНакладная или НачислениеЗарплаты.</li><li>Нажмите «Диагностика разделов» и сохраните JSON. Он содержит имена объектов, статусы и счётчики.</li></ol>'+
  '<label>Загрузить отчёт <input type="file" accept=".json,application/json" onchange="openDiagnostic(this)"></label>'+
  '<section id="diagnostic" aria-live="polite"></section><p>Проверяется наличие объектов и базовые свойства движений. Пустой раздел может быть нормой для каркаса. Суммы начислений, маршруты и поведение интерфейса требуют отдельных сценариев. Отчёт остаётся в браузере до выхода с экрана.</p>')
+ if(focus)document.getElementById('check-'+focus)?.scrollIntoView()
 }
 async function openDiagnostic(input){
  const f=input.files[0],box=document.querySelector('#diagnostic')
@@ -263,22 +288,20 @@ async function uploadRun(input,task,section){
   const raw=await f.text()
   if(!box.isConnected||s!==player)return
   const data=JSON.parse(raw.replace(/^\uFEFF/,''))
-  if(data?.kind==='result'&&Number.isSafeInteger(data.version??data.schema)){
-   s.course.lastChecker=data.version??data.schema
-   save()
-  }
   const token=s.course.practiceTokens?.[task]
   let html
   const {runner}=planFor(task,section,'')
   const verify={supply:supplyResult,batches:batchResult,stock:operationalResult,warehouses:operationalResult,money:moneyResult,detail:detailResult}[runner]
   if(verify){
    const rows=verify(raw,token,task)
+   rememberPractice(s.course,task,rows.every(r=>r.ok),data.version)
    html=rows.map(({ok,label})=>'<p class="'+(ok?'':'error')+'">'+(ok?'✓ ':'✗ ')+esc(label)+'</p>').join('')
    html+=rows.every(r=>r.ok)?'<b>Контрольный пример пройден.</b>':'<p>Проверьте подготовку базы и решение и повторите тест с тем же заданием.</p>'
   }else if(runner==='inspect'){
    html=inspectionResult(raw,token,task,section)
   }else{
    const {rows,ok,eligible,earned}=task==='receipt'?importRun(player,raw):{rows:verifyRun(raw,token,task)}
+   rememberPractice(s.course,task,rows.every(r=>!r.failed.length),data.version)
    save();root.querySelector('header').outerHTML=bar()
    html=rows.map(({action,failed})=>'<p class="'+(failed.length?'error':'')+'">'+(failed.length?'✗ ':'✓ ')+(actionNames[action]||'Подготовка')+(failed.length?' · '+failed.join('. '):'')+'</p>').join('')
    if(ok&&eligible){
@@ -288,6 +311,12 @@ async function uploadRun(input,task,section){
    }else if(ok)html+='<p>Тест пройден вне зачёта. Повторите после этапа 6.</p>'
    else if(rows.some(r=>r.failed.length))html+='<p>После исправления используйте тот же файл задания.</p>'
   }
+  s.course.lastChecker=data.version
+  save()
+  const mark=box.closest('details')?.querySelector('.practiceMark')
+  if(mark)mark.textContent=practiceMark(task)
+  const summary=document.getElementById('practiceSummary')
+  if(summary)summary.innerHTML=practiceSummary()
   box.innerHTML='<b>Отчёт Eydar.epf v'+data.version+'</b>'+html
   box.scrollIntoView({block:'nearest'})
  }catch(e){box.textContent=e instanceof SyntaxError?'Не удалось прочитать файл JSON.':e.message}

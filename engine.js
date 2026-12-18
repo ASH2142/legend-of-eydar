@@ -12,6 +12,7 @@ function parse(raw){
  if(c?.runAttempt!==undefined&&!validReceiptId(c.runAttempt))throw Error("Некорректная попытка автотеста")
  if(c?.receiptId!==undefined&&!validReceiptId(c.receiptId))throw Error("Некорректный идентификатор накладной")
  const code=x=>typeof x==='string'&&/^[a-z0-9-]+$/i.test(x)
+ if(c?.practiceResults!==undefined&&(!c.practiceResults||typeof c.practiceResults!=='object'||Array.isArray(c.practiceResults)||!Object.entries(c.practiceResults).every(([k,r])=>code(k)&&r&&typeof r.ok==='boolean'&&Number.isSafeInteger(r.version)&&r.version>=4&&valid(r.time,1e14))))throw Error('Повреждены результаты практики')
  if(!c||![c.read,c.done].every(a=>Array.isArray(a)&&a.every(code)&&new Set(a).size===a.length)||!(c.last===null||/^([AOBRPF])[1-5]$/.test(c.last)&&typeof c.last==='string')||!Array.isArray(c.history)||!c.history.every(x=>x&&code(x.id)&&typeof x.ok==='boolean'&&valid(x.time,1e14)))throw Error('Повреждён прогресс курса')
  for(const name of ['braceChecks','braceHelp'])if(c[name]!==undefined&&(!Array.isArray(c[name])||!c[name].every(code)))throw Error('Повреждены отметки A1')
  for(const name of ['braceStarted','braceAward'])if(c[name]!==undefined&&typeof c[name]!=='boolean')throw Error('Повреждён флаг A1')

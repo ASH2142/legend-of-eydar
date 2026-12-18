@@ -485,3 +485,20 @@ function detailResult(raw,token,task){
   return {ok,label:name+(typeof target==='number'?' — '+value+(ok?'':' (ожидается '+target+')'):'')}
  })
 }
+
+// Номера соответствуют разделам оперативного учёта учебного свода 03.11.2021.
+// Здесь указаны отдельные приёмы, применимые в билете.
+const practiceGuide={
+ receipt:['G06',[]],stock:['G08',[1,2,3,4,6,7,9,10,12,13,15]],before:['G09',[3,4,12,13]],
+ service:['O01',[1,2,3,4,7,15]],dispatch:['O11',[4]],lots:['G14',[1,3,7,15]],
+ policy:['G15',[1,7,15]],manualLot:['G14',[2]],costs:['G28',[15]],itemCosts:['G28',[15]],
+ order:['O07',[12]],kit:['G19',[6,10]],properties:['G30',[6,9,10,12]],expiry:['G16',[13]],
+ credit:['O14',[16]],projects:['O09',[5]],'fx-sale':['G25',[14]],accepted:['G22',[11]],budget:['G08',[8]],
+ round:['G12',[3,4,12,13]],'print-sale':['G18',[]],lock:['G11',[]]
+}
+const practiceAliases={after:'stock',expense:'dispatch',priority:'dispatch',fridges:'policy'}
+function rememberPractice(c,task,ok,version){
+ const key=practiceAliases[task]||task
+ if(!Object.hasOwn(practiceGuide,key))return
+ ;(c.practiceResults??={})[key]={ok,version,time:Date.now()}
+}
