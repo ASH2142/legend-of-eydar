@@ -133,7 +133,7 @@ function acceptReceipt(player,i,raw){
 // Версия 3. Сценарии задаются данными. Внешняя обработка разрешает только известные операции.
 const receiptCases=[{qty:10,price:100,steps:['save','post','repost','unpost']}]
 const actionNames={save:'Запись черновика',post:'Проведение',repost:'Повторное проведение',unpost:'Отмена проведения'}
-const checkerVersion=5
+const checkerVersion=6
 function requireChecker(data,min=4){
  if(!Number.isSafeInteger(data?.version)||data.version<min){
   throw Error('Для проверки нужна Eydar.epf v'+min+' или новее. Скачайте обработку и задание заново, затем сформируйте новый отчёт.')
@@ -144,6 +144,7 @@ function planFor(task,section,attempt){
  if(['receipt','builder-a1'].includes(task))Object.assign(plan,{runner:'receipt',cases:receiptCases})
  if(['after','before','stock','service'].includes(task))Object.assign(plan,{runner:'stock',minVersion:5})
  if(['priority','dispatch','expense'].includes(task))Object.assign(plan,{runner:'warehouses',minVersion:5})
+ if(Object.hasOwn(batchProfiles,task))Object.assign(plan,{runner:'batches',minVersion:6})
  return plan
 }
 function readResult(raw,attempt,task,stage){
@@ -251,5 +252,65 @@ function operationalResult(raw,token,task){
  if(!['','post','repost','unpost'].includes(sale.issue)||!['','allowed','post','shortage'].includes(short.issue))invalid()
  if(short.issue===''&&short.refused!==true)invalid()
  add(short.issue==='',short.issue===''?'Продажа 11 из 10 отклонена с сообщением о нехватке 1 шт.':short.issue==='allowed'?'Продажа 11 из 10 прошла. Проверьте суммирование строк и Отказ.':'Отказ из-за нехватки не подтверждён. Проверьте ошибки 1С и сообщение с названием товара и количеством по образцу G08.')
+ return rows
+}
+
+// Контрольные примеры G14–G17, G28 и отдельных требований ОУ 2 и 15.
+const batchProfiles={
+ fifo:['FIFO',['fifo']],lifo:['LIFO',['lifo']],lots:['FIFO и LIFO',['fifo','lifo']],
+ policy:['Смена метода списания',['switch']],fridges:['Партии и политика',['switch']],
+ manualLot:['Выбор партии в накладной',['manualLot','limit']],
+ costs:['Распределение доставки',['costs']],itemCosts:['Затраты по позиции',['itemCosts']]
+}
+function batchResult(raw,token,task){
+ const {results}=readResult(raw,token,task,'batches')
+ const scenarios=batchProfiles[task][1],rows=[]
+ const check=(ok,label)=>rows.push({ok,label})
+ const validate=ok=>{if(!ok)throw Error('Неполный отчёт v6. Повторите проверку по файлу задания.')}
+ const errors={
+  schema:'Проверьте измерения и ресурсы. Если подходят несколько регистров, укажите имя в форме 1С.',
+  setup:'Проверьте создание товара и начальные данные в 1С.',
+  policy:'Проверьте независимый регистр УчетнаяПолитикаПредприятия и ресурс МетодСписанияСебестоимости.',
+  receipt:'Не удалось провести поступления. Проверьте движения по партиям.',
+  sale:'Проведение расходной накладной прервано. Проверьте реквизиты и сообщение в 1С.',
+  records:'Не удалось прочитать движения. Сверьте поля регистра с уроком.',
+  extra:'Проверьте документ ДополнительныеЗатраты, его реквизиты и проведение.',
+  limit:'Отказ по выбранной партии не подтверждён. Нужны сообщение о нехватке с названием товара и отказ от проведения.',
+  allowed:'Из первой партии с остатком 10 продано 11. Проверьте отбор по партии.'
+ }
+ validate(Array.isArray(results)&&results.length===scenarios.length)
+ results.forEach((r,i)=>{
+  const mode=scenarios[i]
+  validate(r?.scenario===mode&&typeof r.issue==='string'&&Array.isArray(r.steps))
+  if(r.issue){
+   validate(Object.hasOwn(errors,r.issue))
+   check(false,errors[r.issue])
+   return
+  }
+  if(mode==='limit'){
+   validate(r.refused===true&&r.steps.length===0)
+   check(true,'Продажа 11 из первой партии отклонена при достаточном общем запасе')
+   return
+  }
+  if(['costs','itemCosts'].includes(mode)){
+   validate([r.first,r.second].every(Number.isFinite)&&typeof r.valid==='boolean'&&!r.steps.length)
+   const [a,b]=mode==='costs'?[33.33,66.67]:[100,0]
+   check(r.valid,'Движения относятся к месяцу продажи и исходной накладной, количество и выручка не меняются')
+   check(r.first===a&&r.second===b,'Затраты по товарам составили '+r.first+' и '+r.second+' ₽. Ожидается '+a+' и '+b+' ₽')
+   return
+  }
+  const expected=mode==='switch'?[[5,0],[0,15]]:mode==='fifo'?[[10,5]]:[[0,15]]
+  validate(r.steps.length===expected.length)
+  expected.forEach(([a,b],j)=>{
+   const x=r.steps[j]
+   validate(typeof x?.valid==='boolean'&&[x.qty1,x.qty2,x.sum1,x.sum2].every(Number.isFinite))
+   const name=mode==='manualLot'?'Выбранная партия':a?'FIFO':'LIFO'
+   check(x.valid,name+' · товар, партия, период и направление расхода')
+   for(const [k,q,c] of [[1,a,1000],[2,b,1500]]){
+    const qty=x['qty'+k],sum=x['sum'+k]
+    check(qty===q&&sum===q*c,name+' · партия '+k+' — списано '+qty+' шт. на '+sum+' ₽, ожидается '+q+' шт. на '+q*c+' ₽')
+   }
+  })
+ })
  return rows
 }
