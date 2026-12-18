@@ -8,7 +8,7 @@ function parse(raw){
  const valid=(x,max)=>Number.isSafeInteger(x)&&x>=0&&x<=max
  if(!valid(s.step,ids.length)||!valid(s.hp,5)||!valid(s.mode,2)||!valid(s.intro,2)||![s.xp,s.gold,s.seconds].every(x=>valid(x,1e9))||!Object.hasOwn(items,s.gear)||typeof s.draft!=='string'||!Array.isArray(s.visited)||!s.hints||typeof s.hints!=='object'||!ids.every(id=>valid(s.hints[id]??0,2))||!Array.isArray(s.log)||!s.log.every(a=>a&&ids.includes(a.id)&&typeof a.ok==='boolean'&&valid(a.time,1e14)))throw Error('Повреждённое сохранение')
  const c=s.course
- if(c?.practiceTokens!==undefined&&(!c.practiceTokens||typeof c.practiceTokens!=='object'||Array.isArray(c.practiceTokens)||!Object.entries(c.practiceTokens).every(([k,v])=>/^[a-z0-9-]+$/.test(k)&&validReceiptId(v))))throw Error('Повреждены попытки практики')
+ if(c?.practiceTokens!==undefined&&(!c.practiceTokens||typeof c.practiceTokens!=='object'||Array.isArray(c.practiceTokens)||!Object.entries(c.practiceTokens).every(([k,v])=>/^[a-z0-9-]+$/i.test(k)&&validReceiptId(v))))throw Error('Повреждены попытки практики')
  if(c?.runAttempt!==undefined&&!validReceiptId(c.runAttempt))throw Error("Некорректная попытка автотеста")
  if(c?.receiptId!==undefined&&!validReceiptId(c.receiptId))throw Error("Некорректный идентификатор накладной")
  const code=x=>typeof x==='string'&&/^[a-z0-9-]+$/i.test(x)

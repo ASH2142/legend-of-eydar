@@ -197,10 +197,10 @@ function diagnosticHtml(raw){
 function diagnostics(){
  page('Диагностика 1С',b('‹ Путь обучения','campaign()')+'<h3>Оперативный учёт</h3>'+[
  ['receipt','Приходная накладная'],['stock','Контроль остатков'],['before','Средняя себестоимость'],['service','Товары и услуги'],['dispatch','Приоритеты складов'],
- ...['lots','policy','manualLot','costs','itemCosts'].map(k=>[k,batchProfiles[k][0]]),...Object.entries(supplyProfiles).map(([k,x])=>[k,x.title])
+ ...['lots','policy','manualLot','costs','itemCosts'].map(k=>[k,batchProfiles[k][0]]),...Object.entries({...supplyProfiles,...moneyProfiles}).map(([k,x])=>[k,x.title])
  ].map(([k,title])=>'<details class="brief"><summary>'+title+'</summary>'+runPanel(k,k==='receipt'?'A':'O')+'</details>').join('')+'<h3>Обзор разделов</h3>'+
  '<p>Проверьте учебную базу или движения одного документа. Эта проверка не начисляет опыт и не засчитывает билет.</p>'+
- '<a href="checker/Eydar.epf?v=7" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=7" download>Код проверки</a>'+
+ '<a href="checker/Eydar.epf?v=8" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=8" download>Код проверки</a>'+
  '<ol><li>В учебной копии откройте Eydar.epf через «Файл → Открыть» в 1С:Предприятии.</li><li>Для обзора оставьте оба поля пустыми. Для проверки документа укажите его полный номер и имя из Конфигуратора, например ПриходнаяНакладная или НачислениеЗарплаты.</li><li>Нажмите «Диагностика разделов» и сохраните JSON. Он содержит имена объектов, статусы и счётчики.</li></ol>'+
  '<label>Загрузить отчёт <input type="file" accept=".json,application/json" onchange="openDiagnostic(this)"></label>'+
  '<section id="diagnostic" aria-live="polite"></section><p>Проверяется наличие объектов и базовые свойства движений. Пустой раздел может быть нормой для каркаса. Суммы начислений, маршруты и поведение интерфейса требуют отдельных сценариев. Отчёт остаётся в браузере до выхода с экрана.</p>')
@@ -227,12 +227,12 @@ const inspectionScope={
 }
 function runPanel(task='receipt',section='A'){
  const {runner,minVersion}=planFor(task,section,'')
- const operational=['stock','warehouses'].includes(runner)
+ const brief={supply:supplyBrief,batches:batchBrief,stock:operationalBrief,warehouses:operationalBrief,money:moneyBrief}[runner]
  const args="'"+task+"','"+section+"'"
  const last=typeof s!=='undefined'&&s?.course?.lastChecker
  const note=Number.isSafeInteger(last)?(last<minVersion?'Обновите обработку. ':'')+'Последний отчёт · v'+last:'Если версия уже подходит, повторно скачивать обработку не нужно.'
  return '<section class="brief practice"><h3>Практика в Конфигураторе</h3>'+
- (runner==='supply'?supplyBrief(task):runner==='batches'?batchBrief(task):operational?operationalBrief(task,runner):runner==='receipt'?'<p>Автотест G06 · Запись, проведение, повторное проведение и отмена накладной на 10 штук по 100. В каркасе используйте СписокНоменклатуры.</p><p><b>Только в отдельной учебной базе.</b> Транзакция отменяется, внешние действия могут сохраниться.</p>':
+ (brief?brief(task,runner):runner==='receipt'?'<p>Автотест G06 · Запись, проведение, повторное проведение и отмена накладной на 10 штук по 100. В каркасе используйте СписокНоменклатуры.</p><p><b>Только в отдельной учебной базе.</b> Транзакция отменяется, внешние действия могут сохраниться.</p>':
  '<p>Диагностика · '+(inspectionScope[task]||'Обзор объектов раздела «'+branches[section][0]+'»')+'. Результат справочный. Ответ на задание проверяется отдельно.</p>')+
  '<p>Обновите конфигурацию учебной базы. Требуется Eydar.epf v'+minVersion+' или новее. '+note+'</p>'+
  '<a href="checker/Eydar.epf?v='+checkerVersion+'" download="Eydar.epf">Скачать обработку · v'+checkerVersion+'</a>'+
@@ -270,8 +270,9 @@ async function uploadRun(input,task,section){
   const token=s.course.practiceTokens?.[task]
   let html
   const {runner}=planFor(task,section,'')
-  if(['stock','warehouses','batches','supply'].includes(runner)){
-   const rows=runner==='supply'?supplyResult(raw,token,task):runner==='batches'?batchResult(raw,token,task):operationalResult(raw,token,task)
+  const verify={supply:supplyResult,batches:batchResult,stock:operationalResult,warehouses:operationalResult,money:moneyResult}[runner]
+  if(verify){
+   const rows=verify(raw,token,task)
    html=rows.map(({ok,label})=>'<p class="'+(ok?'':'error')+'">'+(ok?'✓ ':'✗ ')+esc(label)+'</p>').join('')
    html+=rows.every(r=>r.ok)?'<b>Контрольный пример пройден.</b>':'<p>Исправьте проведение в Конфигураторе и повторите тест с тем же заданием.</p>'
   }else if(runner==='inspect'){
@@ -327,4 +328,11 @@ function supplyBrief(task){
  const x=supplyProfiles[task]
  return '<h4>'+x.title+'</h4><p>'+x.story+'</p>'+(x.reject?'<p>Ожидается отказ. '+x.reject+'. Выведите сообщение о причине с наименованием позиции.</p>':'')+
  '<details><summary>Как подготовить базу</summary><p>'+x.setup+'</p></details><p><b>Работайте в учебной копии.</b> Данные теста откатываются, файлы и внешние вызовы сохраняются. Проверка не начисляет XP.</p>'
+}
+
+function moneyBrief(task){
+ const x=moneyProfiles[task]
+ return '<h4>'+x.title+'</h4><p>'+x.story+'</p><details><summary>Как подготовить базу</summary><p>'+
+ (task==='budget'?'':'Используйте документы РасходнаяНакладная и ПриходДенег с полями Контрагент и СуммаПоДокументу. Ресурс регистра остатков Взаиморасчеты — Сумма. ')+x.setup+
+ '</p></details><p><b>Работайте в отдельной учебной базе.</b> Обработка отменяет транзакцию. Файлы и внешние вызовы сохраняются. Это проверка сценария без зачёта билета и XP.</p>'
 }

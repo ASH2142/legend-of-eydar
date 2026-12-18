@@ -133,7 +133,7 @@ function acceptReceipt(player,i,raw){
 // Версия 3. Сценарии задаются данными. Внешняя обработка разрешает только известные операции.
 const receiptCases=[{qty:10,price:100,steps:['save','post','repost','unpost']}]
 const actionNames={save:'Запись черновика',post:'Проведение',repost:'Повторное проведение',unpost:'Отмена проведения'}
-const checkerVersion=7
+const checkerVersion=8
 function requireChecker(data,min=4){
  if(!Number.isSafeInteger(data?.version)||data.version<min){
   throw Error('Для проверки нужна Eydar.epf v'+min+' или новее. Скачайте обработку и задание заново, затем сформируйте новый отчёт.')
@@ -146,6 +146,7 @@ function planFor(task,section,attempt){
  if(['priority','dispatch','expense'].includes(task))Object.assign(plan,{runner:'warehouses',minVersion:5})
  if(Object.hasOwn(batchProfiles,task))Object.assign(plan,{runner:'batches',minVersion:6})
  if(Object.hasOwn(supplyProfiles,task))Object.assign(plan,{runner:'supply',minVersion:7})
+ if(Object.hasOwn(moneyProfiles,task))Object.assign(plan,{runner:'money',minVersion:8})
  return plan
 }
 function readResult(raw,attempt,task,stage){
@@ -368,6 +369,84 @@ function supplyResult(raw,token,task){
    const actual=r.values[key]
    validate(typeof expected==='number'?Number.isFinite(actual):typeof actual==='boolean')
    rows.push({ok:actual===expected,label:typeof expected==='number'?label+' · получено '+actual+', ожидается '+expected:label})
+  }
+ })
+ return rows
+}
+
+const moneyProfiles={
+ credit:{
+  title:'O14 · Кредитный лимит и просрочка',
+  story:'Покупателю доступно 1 000 ₽ на 5 дней. 1 января отгрузим на 600 ₽, 2 января получим 100 ₽. На 3 января проверим две суммы отгрузки в отдельных попытках, 500 и 501 ₽. После допустимой отгрузки внесём ещё 600 ₽. Отдельно проверим продажу на 1 ₽ 8 января при старом долге.',
+  setup:'Взаиморасчеты по Контрагенту и РасходнойНакладной. В регистре сведений КредитыПокупателям задайте измерение Контрагент и ресурсы СуммаКредита и СрокКредита. Используйте сообщения по образцу O14 с причиной превышения.',
+  checks:{debt:['Долг после первой оплаты',500],limit:['Долг на границе лимита',1000],first:['Долг первой накладной после второй оплаты',0],second:['Долг второй накладной',400]}
+ },
+ projects:{
+  title:'O10 · Очередность оплаты проектов',
+  story:'В рублёвом примере два проекта по 600 ₽. Срок второго наступает раньше. Проведём платёж 700 ₽ без выбора проекта, затем ещё 800 ₽. Проверим, как аванс повлияет на новую отгрузку по первому проекту на 400 ₽.',
+  setup:'Рублёвый вариант O09–O10. Добавьте справочник Проекты с реквизитом ДатаОплаты, реквизит Проект в оба документа и измерения Контрагент и Проект в регистр Взаиморасчеты. Пустой проект обозначает аванс.',
+  checks:{first:['Первый проект после оплаты 700 ₽',500],second:['Второй проект после оплаты 700 ₽',0],advance:['Аванс после второго платежа',300],left:['Долг по новой отгрузке',100],unused:['Остаток аванса',0]}
+ },
+ 'fx-sale':{
+  title:'ОУ 14 · Оплата в рублях',
+  story:'Выпишем две накладные по 10 единиц разных валют. Курсы при отгрузке 50 и 60 ₽, при оплате 70 и 80 ₽. Проведём платежи 1 100 и 550 ₽. Затем отгрузим ещё на 10 единиц первой валюты по 75 ₽. Проверьте курс на дату каждой операции.',
+  setup:'Валюта в шапке расходной накладной. КурсыВалют из каркаса. Взаиморасчеты по измерениям Контрагент и Накладная. Пустая накладная хранит аванс в рублях, задолженность ведётся в валюте накладной.',
+  checks:{first:['Остаток первой накладной после 1 100 ₽',0],second:['Остаток второй накладной после 1 100 ₽',5],advance:['Рублёвый аванс',150],left:['Долг в первой валюте после зачёта',8],unused:['Остаток аванса в рублях',0]}
+ },
+ accepted:{
+  title:'ОУ 11 · Приёмка с потерями',
+  story:'Из 10 единиц на 100 000 ₽ приняли 8 на 80 000 ₽. Вторую поставку на 50 000 ₽ приняли целиком. В платеже на 90 000 ₽ перечислим накладные в обратном порядке. Ещё одну, более раннюю, на 1 000 ₽ оставим вне списка.',
+  setup:'В строках СписокНоменклатуры добавьте КоличествоПолучено и СуммаПолучено. ПриходДенег содержит СписокНакладных с полем Накладная. Измерения регистра Взаиморасчеты — Контрагент и Накладная.',
+  checks:{accepted:['Долг по принятой части',80000],full:['Полностью принятая поставка',50000],other:['Долг вне списка',1000],first:['Первая из указанных накладных',0],second:['Вторая из указанных накладных',40000]}
+ },
+ budget:{
+  title:'ОУ 8 · Исполнение бюджета',
+  story:'Сложите два плана по 50 000 ₽ с допуском по 10 000 ₽. По одной статье проведём обе накладные, приход и расход денег. Нарастающий факт составит 100 000, 100 001, 120 000 и 120 001 ₽. При превышении выведите предупреждение и разрешите проведение. Последний документ проведём дважды.',
+  setup:'Документ Бюджет с полями Период, Подразделение, таблицей Статьи и колонками СтатьяЗатрат, Сумма, Превышение. Справочник СтатьиЗатрат. В каждом документе укажите Подразделение, СтатьяЗатрат и СуммаПоДокументу. В регистре оборотов Бюджет используйте ресурсы СуммаПлан, Превышение, СуммаФакт. Для проверки сообщений используйте «Превышение плана» и «Превышение допуска».',
+  checks:{planned:['Суммарный план',100000],margin:['Допуск',20000],actual:['Факт после перепроведения',120001]}
+ }
+}
+function moneyResult(raw,token,task){
+ const {results}=readResult(raw,token,task,'money')
+ const scenarios=task==='credit'?['credit','over','late']:[task]
+ const rows=[]
+ const validate=ok=>{if(!ok)throw Error('Неполный отчёт по расчётам. Повторите проверку.')}
+ const errors={
+  schema:'Проверьте реквизиты и регистры по инструкции в задании.',
+  precision:'Поле СуммаКредита должно вмещать 1 000 ₽. Проверьте длину и точность.',
+  payment:'Не удалось провести оплату или прочитать долг. Посмотрите сообщение 1С.',
+  sale:'Проверьте обработку проведения расходной накладной.',
+  boundary:'Сумма ровно на границе кредитного лимита должна проходить.',
+  allowed:'Проведение разрешено ошибочно.',
+  refusal:'Не удалось подтвердить причину отказа. Сверьте сообщение с образцом O14.',
+  budget:'Проверьте проведение четырёх документов и повторный расход денег.',
+  records:'Проверьте ресурсы регистра Бюджет и период движений.'
+ }
+ validate(Array.isArray(results)&&results.length===scenarios.length)
+ results.forEach((r,i)=>{
+  validate(r?.scenario===scenarios[i]&&typeof r.issue==='string'&&r.values&&typeof r.values==='object')
+  const label=i===1?'Превышение суммы на 1 ₽':i===2?'Просрочка 8 января':''
+  if(r.issue){
+   validate(Object.hasOwn(errors,r.issue))
+   rows.push({ok:false,label:(label?label+' · ':'')+errors[r.issue]})
+   return
+  }
+  if(i){
+   validate(r.values.refused===true&&Number.isFinite(r.values.debt))
+   rows.push({ok:r.values.debt===500,label:label+' — отказ при долге '+r.values.debt+' ₽'})
+   return
+  }
+  for(const [key,[name,target]] of Object.entries(moneyProfiles[task].checks)){
+   const actual=r.values[key]
+   validate(Number.isFinite(actual))
+   rows.push({ok:actual===target,label:name+' · получено '+actual+', ожидается '+target})
+  }
+  if(task==='budget')for(let j=1;j<=4;j++){
+   const warn=r.values['warning'+j],beyond=r.values['beyond'+j]
+   validate(typeof warn==='boolean'&&typeof beyond==='boolean')
+   const actual=beyond?2:warn?1:0,expected=j===1?0:j===4?2:1
+   const words=['нет предупреждения','превышение плана','превышение допуска']
+   rows.push({ok:actual===expected&&warn===(j>1),label:[100000,100001,120000,120001][j-1]+' ₽ · '+words[actual]+', ожидается '+words[expected]})
   }
  })
  return rows
