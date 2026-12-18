@@ -40,7 +40,7 @@ function campaign(){
  page('Путь Архитектора','<p>Пройдено уровней · '+count+' из 24</p><progress max="24" value="'+count+'"></progress>'+
  (l?'<section class="talk">'+face(branches[k][2])+'<div><b>'+people[branches[k][2]]+' · '+branches[k][1]+'</b><p>'+chapterLines[k]+'</p><strong>'+stepName(l)+'</strong><p>'+guide()+'</p></div></section>':guide())+
  Object.keys(branches).map((id,i)=>'<details class="chapter" '+(id===k?'open':'')+'><summary>Глава '+(i+1)+' · '+branches[id][0]+'　'+setFor(id).filter(finished).length+'/'+setFor(id).length+'</summary>'+rows(id)+'</details>').join('')+
- '<p>Завершите уроки и обязательные задания, чтобы открыть следующий уровень. Побочные поручения можно оставить на потом.</p>'+b('Диагностика 1С','diagnostics()')+b('Карта мира','world()'))
+ '<p>Завершите уроки и обязательные задания, чтобы открыть следующий уровень. Побочные поручения можно оставить на потом.</p>'+b('Диагностика 1С','diagnostics()')+b('Билеты по бухучёту','ledgerPractice()')+b('Карта мира','world()'))
 }
 function branch(k){
  music.scene(branches[k][3])
@@ -222,7 +222,7 @@ function diagnostics(ticket=0,focus=''){
  '<label>Практика по теме билета <select onchange="diagnostics(Number(this.value))"><option value="0">Все примеры</option>'+
  Array.from({length:16},(_,i)=>'<option value="'+(i+1)+'"'+(ticket===i+1?' selected':'')+'>Билет № '+(i+1)+'</option>').join('')+'</select></label>'+
  (ticket?'<p>Подобрано примеров — '+list.length+'. Каждый запускается отдельно. Настройки базы могут отличаться от полного условия билета.</p>':'')+
- list.map(([k,title])=>'<details class="brief" id="check-'+k+'"'+(focus===k?' open':'')+'><summary>'+title+' · <span class="practiceMark">'+practiceMark(k)+'</span></summary>'+practiceReading(k)+runPanel(k,k==='receipt'?'A':'O')+'</details>').join('')+'<h3>Обзор разделов</h3>'+
+ list.map(([k,title])=>'<details class="brief" id="check-'+k+'"'+(focus===k?' open':'')+'><summary>'+title+' · <span class="practiceMark">'+practiceMark(k)+'</span></summary>'+practiceReading(k)+runPanel(k,k==='receipt'?'A':'O')+'</details>').join('')+'<h3>Бухгалтерский учёт</h3>'+b('Разобрать 16 билетов','ledgerPractice()')+'<h3>Обзор разделов</h3>'+
  '<p>Проверьте учебную базу или движения одного документа. Эта проверка не начисляет опыт и не засчитывает билет.</p>'+
  '<a href="checker/Eydar.epf?v=9" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=9" download>Код проверки</a>'+
  '<ol><li>В учебной копии откройте Eydar.epf через «Файл → Открыть» в 1С:Предприятии.</li><li>Для обзора оставьте оба поля пустыми. Для проверки документа укажите его полный номер и имя из Конфигуратора, например ПриходнаяНакладная или НачислениеЗарплаты.</li><li>Нажмите «Диагностика разделов» и сохраните JSON. Он содержит имена объектов, статусы и счётчики.</li></ol>'+
@@ -242,6 +242,7 @@ async function openDiagnostic(input){
 }
 
 const inspectionScope={
+ 'ledger-expiry':'План счетов и регистры бухгалтерии. Сроки и суммы списания здесь не проверяются',
  cancel:'Настройки проведения и удаления движений',
  'schema-a1':'Типы номенклатуры и количества в документе и регистре',
  register:'Связь приходной и расходной накладных с регистром',
@@ -251,6 +252,7 @@ const inspectionScope={
  'demo-docs':'Документы Поступление и Продажа, реквизит Склад и табличная часть Строки'
 }
 function runPanel(task='receipt',section='A'){
+ if(section==='B'&&task==='expiry')task='ledger-expiry'
  const {runner,minVersion}=planFor(task,section,'')
  const brief={supply:supplyBrief,batches:batchBrief,stock:operationalBrief,warehouses:operationalBrief,money:moneyBrief,detail:detailBrief}[runner]
  const args="'"+task+"','"+section+"'"
@@ -299,6 +301,11 @@ async function uploadRun(input,task,section){
    html+=rows.every(r=>r.ok)?'<b>Контрольный пример пройден.</b>':'<p>Проверьте подготовку базы и решение и повторите тест с тем же заданием.</p>'
   }else if(runner==='inspect'){
    html=inspectionResult(raw,token,task,section)
+   if(task.startsWith('ledger-ticket-')){
+    const review=document.getElementById('ledgerReview')
+    if(review)review.hidden=false
+    html+='<p>Диагностика завершена. Сверьте результат в пункте 4. Зачёт за проводки не выставляется.</p>'
+   }
   }else{
    const {rows,ok,eligible,earned}=task==='receipt'?importRun(player,raw):{rows:verifyRun(raw,token,task)}
    rememberPractice(s.course,task,rows.every(r=>!r.failed.length),data.version)
@@ -371,4 +378,19 @@ function detailBrief(task){
  return '<h4>'+x.title+'</h4><p>'+x.story+'</p><p><b>Работайте в отдельной учебной базе.</b> '+x.setup+'</p>'+
  (task==='lock'?'<ol><li>Создайте новый товар и проведите приходную накладную одной строкой на 10 штук.</li><li>Запишите без проведения две расходные накладные с более поздней датой. В каждой оставьте одну строку на 6 штук этого товара.</li><li>Откройте разные накладные в двух сеансах и одновременно нажмите «Провести». Дождитесь ответа обоих сеансов.</li><li>В обработке укажите в поле номера полный номер приходной накладной, включая начальные нули. Запустите проверку.</li></ol><p>Обработка только читает итог. Одновременность попыток и причину отказа можно проверить по журналу регистрации. Документы останутся в учебной базе.</p>':'<p>Обработка сама создаёт пример и отменяет транзакцию. Файлы и внешние вызовы могут сохраниться.</p>')+
  '<p>Самопроверка без зачёта билета и XP.</p>'
+}
+
+function ledgerPractice(n=1){
+ const [,title,lessons,task,expected]=ledgerCases[n-1]
+ const id='ledger-ticket-'+n
+ const select='<label>Бухгалтерский учёт <select onchange="ledgerPractice(Number(this.value))">'+
+ ledgerCases.map((x,i)=>'<option value="'+(i+1)+'"'+(n===i+1?' selected':'')+'>№ '+(i+1)+' · '+x[1]+'</option>').join('')+'</select></label>'
+ const readings=(n===5?lessons:'B05 '+lessons).split(' ').map(k=>'<details><summary>'+k+' · '+shortTitle(k)+'</summary><section class="reader">'+library.sources[k].body+'</section></details>').join('')
+ page('Крепость золотых весов',b('‹ Путь обучения','campaign()')+select+
+ '<h3>№ '+n+' · '+title+'</h3><p>Учебный сценарий по своду от 03.11.2021. Разбираем часть билета без зачёта и XP.</p>'+
+ '<h4>1. Изучите связанные приёмы</h4>'+readings+
+ '<h4>2. Подготовьте учебную копию</h4><p>'+(n===5?'':'Реализуйте документ «Операция» для ручных проводок. Учитывайте эти записи при расчёте остатков и оборотов. ')+task+'</p>'+
+ '<h4>3. Получите отчёт из 1С</h4><p>Обработка показывает наличие планов счетов и регистров бухгалтерии. Она пока не сверяет суммы, субконто и отчёт по этому билету.</p>'+runPanel(id,'B')+
+ '<h4>4. Сопоставьте проводки и отчёт</h4><p>Разбор откроется после загрузки отчёта из 1С.</p><details id="ledgerReview" hidden><summary>Что должно получиться</summary><p>'+expected+'</p></details>'+
+ (n>1?link('‹ Предыдущий билет','ledgerPractice',n-1):'')+(n<16?link('Следующий билет ›','ledgerPractice',n+1):b('К проверкам в 1С','diagnostics()')))
 }
