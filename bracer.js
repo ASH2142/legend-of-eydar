@@ -133,7 +133,7 @@ function acceptReceipt(player,i,raw){
 // Версия 3. Сценарии задаются данными. Внешняя обработка разрешает только известные операции.
 const receiptCases=[{qty:10,price:100,steps:['save','post','repost','unpost']}]
 const actionNames={save:'Запись черновика',post:'Проведение',repost:'Повторное проведение',unpost:'Отмена проведения'}
-const checkerVersion=11
+const checkerVersion=12
 function requireChecker(data,min=4){
  if(!Number.isSafeInteger(data?.version)||data.version<min){
   throw Error('Для проверки нужна Eydar.epf v'+min+' или новее. Скачайте обработку и задание заново, затем сформируйте новый отчёт.')
@@ -547,6 +547,7 @@ const ledgerIssues={
 }
 function ledgerResult(raw,token,task){
  const {results}=readResult(raw,token,task,'ledger')
+ if(ledgerProfiles[task]?.batches)return ledgerBatchResult(results,task)
  const fail=()=>{throw Error('Неполный отчёт по проводкам. Повторите проверку в 1С.')}
  if(!Object.hasOwn(ledgerProfiles,task)||!results||Array.isArray(results)||typeof results.issue!=='string'||!results.values||typeof results.values!=='object'||Array.isArray(results.values))fail()
  const {issue,values}=results,rows=[]
@@ -594,5 +595,63 @@ function serialSteps(adjusted){
 const ledgerProfiles={
  'ledger-ticket-1':{version:10,steps:ledgerSteps},
  'ledger-ticket-5':{version:11,steps:serialSteps(false)},
- 'ledger-ticket-8':{version:11,steps:serialSteps(true)}
+ 'ledger-ticket-6':{version:12,batches:true},
+ 'ledger-ticket-8':{version:11,steps:serialSteps(true)},
+ 'ledger-ticket-15':{version:12,batches:true},
+ 'ledger-ticket-16':{version:12,batches:true}
+}
+
+// Контрольные данные G14–G17. Размеры долей выбраны для различения
+// общего партионного учёта и расчёта внутри выбранного склада.
+function ledgerBatchResult(results,task){
+ const spoil=task==='ledger-ticket-16',globalLots=task==='ledger-ticket-6'
+ const issues={
+  register:ledgerIssues.register,
+  policy:'Проверьте годовой регистр УчетнаяПолитикаПредприятия и ресурс МетодСписанияСебестоимости.',
+  setup:spoil?'Не удалось создать товар.':'Не удалось создать товар или склады.',
+  receipt:spoil?'Проверьте проводки прихода и состояние Неиспорченный.':'Проверьте приход с разными складами в строках.',
+  analytics:'Проверьте ресурсы регистра и виды субконто на счёте Товары.',
+  spoil:'Проверьте документ Операция, состояния товара и движение между ними.',
+  post:'Не удалось провести продажу 15 единиц. Проверьте остатки и выбор партий.',
+  repost:ledgerIssues.repost,
+  undo:'Проверьте отмену расходной накладной.',
+  restore:'После отмены должно быть возможно снова провести расход.',
+  prepare:'Не удалось создать накладную на 12 единиц.',
+  shortage:ledgerIssues.shortage,
+  allowed:spoil?'Недопустимая продажа 12 единиц. Годных осталось только 11.':'Продано 12 единиц при остатке на складе 11. Проверьте отбор по складу.'
+ }
+ const labels={first:'первая партия, шт.',second:'вторая партия, шт.',cost1:'сумма первой партии',cost2:'сумма второй партии',revenue:'выручка',available:spoil?'годные, шт.':'на выбранном складе, шт.',other:spoil?'испорченные, шт.':'на другом складе, шт.',balance:'общая стоимость остатка'}
+ const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)
+ const fail=()=>{throw Error('Неполный отчёт по партиям. Запустите оба метода через задание v12.')}
+ if(!object(results))fail()
+ const rows=[]
+ for(const mode of ['fifo','lifo']){
+  const run=results[mode],prefix=mode.toUpperCase()+' · '
+  if(!object(run)||!object(run.values)||typeof run.issue!=='string'||(run.issue&&!Object.hasOwn(issues,run.issue)))fail()
+  const first=mode==='lifo'?0:globalLots?10:6,second=15-first
+  const sale=[first,second,first*1000,second*1500,30000,11,4,40000-first*1000-second*1500]
+  const steps={
+   receipt:['Первый приход',10,0,10000,0,0,spoil?30:26,spoil?0:4,40000],
+   receipt2:['Второй приход',0,20,0,30000,0,spoil?30:26,spoil?0:4,40000],
+   ...(spoil?{spoil:['Остатки после порчи',10,0,10000,0,0,26,4,40000]}:{}),
+   post:['Продажа',...sale],repost:['Перепроведение',...sale],
+   undo:['Отмена',0,0,0,0,0,26,4,40000],restore:['Повторное проведение после отмены',...sale]
+  }
+  for(const [key,[title,...expected]] of Object.entries(steps)){
+   if(run.issue&&!Object.hasOwn(run.values,key))break
+   const v=run.values[key]
+   if(!object(v)||typeof v.valid!=='boolean')fail()
+   const errors=[]
+   if(!v.valid)errors.push('проверьте счета и субконто проводки')
+   Object.entries(labels).forEach(([k,label],i)=>{
+    if(!Number.isFinite(v[k]))fail()
+    if(v[k]!==expected[i])errors.push(label+' — '+v[k]+', ожидается '+expected[i])
+   })
+   if(key==='post'&&v.first!==first)errors.push(globalLots?'стоимость считают по партиям всей компании':spoil?'исключите испорченные единицы до выбора партий':'выбирайте партии только на складе продажи')
+   const ok=!errors.length
+   rows.push({ok,label:prefix+title+' · '+(ok?(key==='spoil'?'26 годных, 4 испорченных':(v.first+v.second)+' шт. на '+(v.cost1+v.cost2)+' ₽') :errors.join('. '))})
+  }
+  rows.push({ok:!run.issue,label:prefix+(run.issue?issues[run.issue]:'Получен отказ при попытке продать 12 единиц из 11 доступных')})
+ }
+ return rows
 }
