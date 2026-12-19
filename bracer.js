@@ -133,7 +133,7 @@ function acceptReceipt(player,i,raw){
 // Версия 3. Сценарии задаются данными. Внешняя обработка разрешает только известные операции.
 const receiptCases=[{qty:10,price:100,steps:['save','post','repost','unpost']}]
 const actionNames={save:'Запись черновика',post:'Проведение',repost:'Повторное проведение',unpost:'Отмена проведения'}
-const checkerVersion=10
+const checkerVersion=11
 function requireChecker(data,min=4){
  if(!Number.isSafeInteger(data?.version)||data.version<min){
   throw Error('Для проверки нужна Eydar.epf v'+min+' или новее. Скачайте обработку и задание заново, затем сформируйте новый отчёт.')
@@ -148,7 +148,7 @@ function planFor(task,section,attempt){
  if(Object.hasOwn(supplyProfiles,task))Object.assign(plan,{runner:'supply',minVersion:7})
  if(Object.hasOwn(moneyProfiles,task))Object.assign(plan,{runner:'money',minVersion:8})
  if(Object.hasOwn(detailProfiles,task))Object.assign(plan,{runner:"detail",minVersion:9})
- if(task==='ledger-ticket-1')Object.assign(plan,{runner:'ledger',minVersion:10})
+ if(Object.hasOwn(ledgerProfiles,task))Object.assign(plan,{runner:'ledger',minVersion:ledgerProfiles[task].version})
  return plan
 }
 function readResult(raw,attempt,task,stage){
@@ -500,7 +500,7 @@ const practiceGuide={
 const practiceAliases={after:'stock',expense:'dispatch',priority:'dispatch',fridges:'policy'}
 function rememberPractice(c,task,ok,version){
  const key=practiceAliases[task]||task
- if(!Object.hasOwn(practiceGuide,key)&&key!=='ledger-ticket-1')return
+ if(!Object.hasOwn(practiceGuide,key)&&!Object.hasOwn(ledgerProfiles,key))return
  ;(c.practiceResults??={})[key]={ok,version,time:Date.now()}
 }
 
@@ -533,6 +533,8 @@ const ledgerSteps={
  undo:['Отмена второй продажи',0,0,0,0,100,0,1]
 }
 const ledgerIssues={
+ serial:'Проверьте справочник ИнвентарныеНомера, реквизит ИнвентарныйНомер и проведение приходной накладной.',
+ adjust:'Проверьте, что документ Операция может записываться и является регистратором регистра Управленческий.',
  register:'Создайте регистр бухгалтерии Управленческий и обновите конфигурацию базы.',
  receipt:'Проверьте реквизит СрокГодности, проведение приходной накладной и её связь с регистром.',
  analytics:'Проверьте субконто Номенклатура и СрокиГодности на счёте Товары и ресурсы регистра.',
@@ -546,22 +548,51 @@ const ledgerIssues={
 function ledgerResult(raw,token,task){
  const {results}=readResult(raw,token,task,'ledger')
  const fail=()=>{throw Error('Неполный отчёт по проводкам. Повторите проверку в 1С.')}
- if(task!=='ledger-ticket-1'||!results||Array.isArray(results)||typeof results.issue!=='string'||!results.values||typeof results.values!=='object'||Array.isArray(results.values))fail()
+ if(!Object.hasOwn(ledgerProfiles,task)||!results||Array.isArray(results)||typeof results.issue!=='string'||!results.values||typeof results.values!=='object'||Array.isArray(results.values))fail()
  const {issue,values}=results,rows=[]
+ const serial=task!=='ledger-ticket-1',adjusted=task==='ledger-ticket-8'
  if(issue&&!Object.hasOwn(ledgerIssues,issue))fail()
  const keys=['early','late','amount','revenue','balance','earlyLeft','lateLeft']
  const labels=['количество по раннему сроку','количество по позднему сроку','сумма по счёту Товары','выручка','стоимость остатка','остаток по раннему сроку','остаток по позднему сроку']
- for(const [step,[title,...expected]] of Object.entries(ledgerSteps)){
+ if(serial){
+  labels[0]='количество по первому номеру'
+  labels[1]='количество по второму номеру'
+  labels[5]='остаток по первому номеру'
+  labels[6]='остаток по второму номеру'
+ }
+ for(const [step,[title,...expected]] of Object.entries(ledgerProfiles[task].steps)){
   const v=values[step]
   if(issue&&!Object.hasOwn(values,step))break
   if(typeof v?.valid!=='boolean'||keys.some(k=>!Number.isFinite(v[k])))fail()
   const errors=[]
-  if(!v.valid)errors.push('проверьте корреспонденцию счетов, товар и субконто срока годности')
+  if(!v.valid)errors.push('проверьте корреспонденцию счетов, товар и значения субконто')
   keys.forEach((k,i)=>{if(v[k]!==expected[i])errors.push(labels[i]+' — '+v[k]+', ожидается '+expected[i])})
-  if(['post','repost'].includes(step)&&v.amount!==100)errors.push('определите среднюю по всем срокам товара')
+  if(['post','repost','second'].includes(step)&&v.amount!==expected[2])errors.push(adjusted?'используйте остаток по выбранному номеру с учётом ручной проводки':serial?'рассчитайте среднюю по всем экземплярам товара':'определите среднюю по всем срокам товара')
   if(errors.length)rows.push({ok:false,label:title+' · '+errors.join('. ')})
   else rows.push({ok:true,label:title+' · по счёту Товары '+v.amount+' ₽, выручка '+v.revenue+' ₽, осталось '+(v.earlyLeft+v.lateLeft)+' шт. на '+v.balance+' ₽'})
  }
- rows.push({ok:!issue,label:issue?ledgerIssues[issue]:'При нехватке товара получен отказ с сообщением'})
+ const advice=serial?{
+  analytics:'Проверьте субконто Номенклатура и ИнвентарныеНомера на счёте Товары и ресурсы регистра.',
+  second:'Второй номер должен остаться доступным после продажи первого.',
+  allowed:'Повторная продажа уже списанного номера прошла. Проверяйте наличие по номеру.'
+ }:{}
+ rows.push({ok:!issue,label:issue?(advice[issue]||ledgerIssues[issue]):'При нехватке товара получен отказ с сообщением'})
  return rows
+}
+
+function serialSteps(adjusted){
+ const first=adjusted?50000:51000,second=adjusted?52000:51000,initial=adjusted?100000:102000
+ return {
+  receipt:['Поступление',1,1,initial,0,initial,1,1],
+  ...(adjusted?{adjust:['После операции · приход и новый остаток',1,1,initial,0,102000,1,1]}:{}),
+  post:['Продажа первого номера',1,0,first,70000,second,0,1],
+  repost:['Перепроведение',1,0,first,70000,second,0,1],
+  second:['Продажа второго номера',0,1,second,adjusted?75990:75890,0,0,0],
+  undo:['Отмена второй продажи',0,0,0,0,second,0,1]
+ }
+}
+const ledgerProfiles={
+ 'ledger-ticket-1':{version:10,steps:ledgerSteps},
+ 'ledger-ticket-5':{version:11,steps:serialSteps(false)},
+ 'ledger-ticket-8':{version:11,steps:serialSteps(true)}
 }

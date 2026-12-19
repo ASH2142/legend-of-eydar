@@ -133,6 +133,7 @@ function exercise(l,i){
  <div id="feedback" aria-live="polite"></div></form>
  <details ontoggle="if(this.open)assisted=true"><summary>Подсказка Люми</summary><p>${hint}</p></details>
  ${runPanel(id,l[0])}
+ ${l==='B2'?link('К проверке проводок · Билет № 1','ledgerPractice',1):''}
  <details class="reader" ontoggle="if(this.open)assisted=true"><summary>Открыть урок · ${esc(library.sources[key].title.split(': ').pop())}</summary>${library.sources[key].body}</details>`)
  if(seq)chooseStep(l,i)
 }
@@ -175,7 +176,7 @@ function courseStats(){
  return '<h3>Курс · '+c.done.length+'/'+all.length+' заданий</h3>'+meter(all)+'<p>Прочитано '+c.read.length+'/119 · Попыток '+c.history.length+' · Ошибок '+c.history.filter(x=>!x.ok).length+'</p>'+b('Разделы курса','campaign()')+'<details><summary>История курса</summary>'+c.history.slice().reverse().map(x=>{
  const t=all.find(t=>t[0]===x.id)
  return t?'<p>'+t[1]+' · '+(caseBook[t[0]]?.[0]||t[3])+(x.ok?' ✓':' ×')+(x.external?' · отчёт 1С':'')+(x.help?' · с разбором':'')+'</p>':''
- }).join('')+'</details>'+practiceSummary()+b('К проверкам в 1С','diagnostics()')+link('Бухучёт № 1 · '+practiceMark('ledger-ticket-1'),'ledgerPractice',1)+'<h3>Демолавка</h3>'
+ }).join('')+'</details>'+practiceSummary()+b('К проверкам в 1С','diagnostics()')+Object.keys(ledgerProfiles).map(id=>{const n=Number(id.split('-').pop());return link('Бухучёт № '+n+' · '+practiceMark(id),'ledgerPractice',n)}).join('')+'<h3>Демолавка</h3>'
 }
 
 const diagnosticStatuses={ok:'✓ Проверено',fail:'Ошибка',missing:'Нет объекта',empty:'Нет данных',skip:'Не применяется',error:'Не удалось проверить'}
@@ -224,7 +225,7 @@ function diagnostics(ticket=0,focus=''){
  (ticket?'<p>Подобрано примеров — '+list.length+'. Каждый запускается отдельно. Настройки базы могут отличаться от полного условия билета.</p>':'')+
  list.map(([k,title])=>'<details class="brief" id="check-'+k+'"'+(focus===k?' open':'')+'><summary>'+title+' · <span class="practiceMark">'+practiceMark(k)+'</span></summary>'+practiceReading(k)+runPanel(k,k==='receipt'?'A':'O')+'</details>').join('')+'<h3>Бухгалтерский учёт</h3>'+b('Разобрать 16 билетов','ledgerPractice()')+'<h3>Обзор разделов</h3>'+
  '<p>Проверьте учебную базу или движения одного документа. Эта проверка не начисляет опыт и не засчитывает билет.</p>'+
- '<a href="checker/Eydar.epf?v=10" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=10" download>Код проверки</a>'+
+ '<a href="checker/Eydar.epf?v=11" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=11" download>Код проверки</a>'+
  '<ol><li>В учебной копии откройте Eydar.epf через «Файл → Открыть» в 1С:Предприятии.</li><li>Для обзора оставьте оба поля пустыми. Для проверки документа укажите его полный номер и имя из Конфигуратора, например ПриходнаяНакладная или НачислениеЗарплаты.</li><li>Нажмите «Диагностика разделов» и сохраните JSON. Он содержит имена объектов, статусы и счётчики.</li></ol>'+
  '<label>Загрузить отчёт <input type="file" accept=".json,application/json" onchange="openDiagnostic(this)"></label>'+
  '<section id="diagnostic" aria-live="polite"></section><p>Проверяется наличие объектов и базовые свойства движений. Пустой раздел может быть нормой для каркаса. Суммы начислений, маршруты и поведение интерфейса требуют отдельных сценариев. Отчёт остаётся в браузере до выхода с экрана.</p>')
@@ -298,8 +299,7 @@ async function uploadRun(input,task,section){
    const rows=verify(raw,token,task)
    rememberPractice(s.course,task,rows.every(r=>r.ok),data.version)
    if(runner==='ledger'){
-    const review=document.getElementById('ledgerReview')
-    if(review)review.hidden=false
+    revealLedgerReview()
     const status=document.getElementById('ledgerStatus')
     if(status)status.textContent=practiceMark(task)
    }
@@ -308,8 +308,7 @@ async function uploadRun(input,task,section){
   }else if(runner==='inspect'){
    html=inspectionResult(raw,token,task,section)
    if(task.startsWith('ledger-ticket-')){
-    const review=document.getElementById('ledgerReview')
-    if(review)review.hidden=false
+    revealLedgerReview()
     html+='<p>Диагностика завершена. Сверьте результат в пункте 4. Зачёт за проводки не выставляется.</p>'
    }
   }else{
@@ -386,22 +385,37 @@ function detailBrief(task){
  '<p>Самопроверка без зачёта билета и XP.</p>'
 }
 
+function revealLedgerReview(){
+ const review=document.getElementById('ledgerReview')
+ if(!review)return
+ review.hidden=false
+ document.getElementById('ledgerPrompt').hidden=true
+}
 function ledgerPractice(n=1){
  const [,title,lessons,task,expected]=ledgerCases[n-1]
  const id='ledger-ticket-'+n
  const select='<label>Бухгалтерский учёт <select onchange="ledgerPractice(Number(this.value))">'+
- ledgerCases.map((x,i)=>'<option value="'+(i+1)+'"'+(n===i+1?' selected':'')+'>№ '+(i+1)+' · '+x[1]+'</option>').join('')+'</select></label>'
+ ledgerCases.map((x,i)=>'<option value="'+(i+1)+'"'+(n===i+1?' selected':'')+'>№ '+(i+1)+' · '+x[1]+(Object.hasOwn(ledgerProfiles,'ledger-ticket-'+(i+1))?' · Проводки':' · Структура')+'</option>').join('')+'</select></label>'
  const readings=(n===5?lessons:'B05 '+lessons).split(' ').map(k=>'<details><summary>'+k+' · '+shortTitle(k)+'</summary><section class="reader">'+library.sources[k].body+'</section></details>').join('')
  page('Крепость золотых весов',b('‹ Путь обучения','campaign()')+select+
+ '<p>Проверка проводок в 1С</p>'+Object.keys(ledgerProfiles).map(key=>{const i=Number(key.split('-').pop());return link('№ '+i+' · '+ledgerCases[i-1][1],'ledgerPractice',i)}).join('')+
  '<h3>№ '+n+' · '+title+'</h3><p>Учебный сценарий по своду от 03.11.2021. Разбираем часть билета без зачёта и XP.</p>'+
  '<h4>1. Изучите связанные приёмы</h4>'+readings+
  '<h4>2. Подготовьте учебную копию</h4><p>'+(n===5?'':'Реализуйте документ «Операция» для ручных проводок. Учитывайте эти записи при расчёте остатков и оборотов. ')+task+'</p>'+
- '<h4>3. Получите отчёт из 1С</h4>'+(n===1?'<p id="ledgerStatus">'+practiceMark(id)+'</p>':'<p>Обработка показывает наличие планов счетов и регистров бухгалтерии. Она пока не сверяет суммы, субконто и отчёт по этому билету.</p>')+runPanel(id,'B')+
- '<h4>4. Сопоставьте проводки и отчёт</h4><p>Разбор откроется после загрузки отчёта из 1С.</p><details id="ledgerReview" hidden><summary>Что должно получиться</summary><p>'+expected+'</p></details>'+
+ '<h4>3. Получите отчёт из 1С</h4>'+(Object.hasOwn(ledgerProfiles,id)?'<p id="ledgerStatus">'+practiceMark(id)+'</p>':'<p>Обработка показывает наличие планов счетов и регистров бухгалтерии. Она пока не сверяет суммы, субконто и отчёт по этому билету.</p>')+runPanel(id,'B')+
+ '<h4>4. Сопоставьте проводки и отчёт</h4><p id="ledgerPrompt">Разбор откроется после загрузки отчёта из 1С.</p><details id="ledgerReview" hidden><summary>Что должно получиться</summary><p>'+expected+'</p></details>'+
  (n>1?link('‹ Предыдущий билет','ledgerPractice',n-1):'')+(n<16?link('Следующий билет ›','ledgerPractice',n+1):b('К проверкам в 1С','diagnostics()')))
 }
 
-function ledgerBrief(){
+function ledgerBrief(task){
+ if(task!=='ledger-ticket-1'){
+  const adjusted=task==='ledger-ticket-8'
+  return '<p>Обработка создаст товар и два разных инвентарных номера. '+
+  (adjusted?'Обе единицы стоят по 50 000 ₽. Обработка запишет дополнительную проводку на 2 000 ₽ по второму номеру с новым регистратором Операция. Количество останется прежним.':'Закупочные цены — 50 000 и 52 000 ₽.')+
+  ' Сначала продадим первый экземпляр за 70 000 ₽ и перепроведём накладную. Затем продадим второй за '+(adjusted?'75 990':'75 890')+' ₽, отменим вторую продажу и снова попробуем продать первый номер.</p>'+
+  '<details><summary>Как подготовить базу по B07</summary><p>План счетов и регистр бухгалтерии с корреспонденцией — Управленческий. Счета Товары, Поставщики, Покупатели, ПрибылиУбытки. Ресурсы Количество и Сумма. ВидыСубконто — Номенклатура и ИнвентарныеНомера. В обеих накладных добавьте в СписокНоменклатуры реквизит ИнвентарныйНомер типа СправочникСсылка.ИнвентарныеНомера. Поля Цена и Количество можно убрать. При отказе сообщите название товара и причину нехватки.</p></details>'+
+  '<p><b>Запускайте только в учебной копии.</b> Изменения в транзакции отменяются. Внешние вызовы и файлы могут сохраниться. Проверяем учёт товаров. Отчёт о продажах'+(adjusted?', свойства сотрудника и интерфейс ручных операций':'')+' проверьте отдельно.</p>'
+ }
  return '<p>Реализуйте проведение обеих накладных по B09. Вводить пачки вручную не нужно. Обработка создаёт новый товар, заполняет приход в обратном порядке сроков и продаёт по одной пачке за 110 ₽. Затем отменяет вторую продажу и пробует продать сразу две.</p>'+
  '<details><summary>Какие объекты использует проверка</summary><p>План счетов и регистр бухгалтерии с корреспонденцией — Управленческий. Счета Товары, Поставщики, Покупатели, ПрибылиУбытки. Ресурсы Сумма и Количество. ПВХ ВидыСубконто с элементами Номенклатура и СрокиГодности. В СписокНоменклатуры приходной накладной добавьте СрокГодности типа Дата. Для отказа укажите товар и причину нехватки в сообщении.</p></details>'+
  '<p><b>Только для отдельной учебной базы.</b> Обработка отменяет транзакцию. Файлы и обращения к внешним системам могут сохраниться. Проверяются проводки и остатки. Отчёт B10 и ручные операции сверяйте отдельно.</p>'
