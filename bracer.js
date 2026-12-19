@@ -133,7 +133,7 @@ function acceptReceipt(player,i,raw){
 // Версия 3. Сценарии задаются данными. Внешняя обработка разрешает только известные операции.
 const receiptCases=[{qty:10,price:100,steps:['save','post','repost','unpost']}]
 const actionNames={save:'Запись черновика',post:'Проведение',repost:'Повторное проведение',unpost:'Отмена проведения'}
-const checkerVersion=9
+const checkerVersion=10
 function requireChecker(data,min=4){
  if(!Number.isSafeInteger(data?.version)||data.version<min){
   throw Error('Для проверки нужна Eydar.epf v'+min+' или новее. Скачайте обработку и задание заново, затем сформируйте новый отчёт.')
@@ -148,6 +148,7 @@ function planFor(task,section,attempt){
  if(Object.hasOwn(supplyProfiles,task))Object.assign(plan,{runner:'supply',minVersion:7})
  if(Object.hasOwn(moneyProfiles,task))Object.assign(plan,{runner:'money',minVersion:8})
  if(Object.hasOwn(detailProfiles,task))Object.assign(plan,{runner:"detail",minVersion:9})
+ if(task==='ledger-ticket-1')Object.assign(plan,{runner:'ledger',minVersion:10})
  return plan
 }
 function readResult(raw,attempt,task,stage){
@@ -499,7 +500,7 @@ const practiceGuide={
 const practiceAliases={after:'stock',expense:'dispatch',priority:'dispatch',fridges:'policy'}
 function rememberPractice(c,task,ok,version){
  const key=practiceAliases[task]||task
- if(!Object.hasOwn(practiceGuide,key))return
+ if(!Object.hasOwn(practiceGuide,key)&&key!=='ledger-ticket-1')return
  ;(c.practiceResults??={})[key]={ok,version,time:Date.now()}
 }
 
@@ -523,3 +524,44 @@ const ledgerCases=[
  [1737,'Характеристики и партии','B02 B06 G30 G31','Задайте свойства товара через план видов характеристик. Купите две партии, выберите склад в расходной накладной и сравните годовые методы FIFO и LIFO.','Учитывайте партию на конкретном складе. При недостатке на нём требуется отказ. Перегруппируйте отчёт продаж по выбранной характеристике и сверьте общий итог.'],
  [1856,'Испорченный товар','B03 B04 G14','Примите две партии, вручную отразите порчу части товара. Проведите продажу годного остатка и спишите испорченное через «Операцию».','Годовой метод определяет порядок партий. Испорченный запас недоступен для продажи. При одинаковой корреспонденции списания и продажи отчёт должен разделить их количество и суммы.']
 ]
+
+const ledgerSteps={
+ receipt:['Поступление',1,1,200,0,200,1,1],
+ post:['Первая продажа',1,0,100,110,100,0,1],
+ repost:['Перепроведение',1,0,100,110,100,0,1],
+ second:['Вторая продажа',0,1,100,110,0,0,0],
+ undo:['Отмена второй продажи',0,0,0,0,100,0,1]
+}
+const ledgerIssues={
+ register:'Создайте регистр бухгалтерии Управленческий и обновите конфигурацию базы.',
+ receipt:'Проверьте реквизит СрокГодности, проведение приходной накладной и её связь с регистром.',
+ analytics:'Проверьте субконто Номенклатура и СрокиГодности на счёте Товары и ресурсы регистра.',
+ post:'Первая продажа не прошла. Проверьте остатки на момент документа и сообщение 1С.',
+ repost:'Не удалось перепровести продажу. Проверьте удаление старых движений.',
+ second:'Вторая пачка должна оставаться доступной после перепроведения.',
+ undo:'Не удалось отменить вторую продажу. Проверьте удаление движений.',
+ shortage:'Проведение завершилось ошибкой. Для подтверждения отказа нужно сообщение с наименованием товара и словами «не хватает» или «недостаточно».',
+ allowed:'Продажа двух пачек при остатке в одну проведена. Проверьте условие отказа.'
+}
+function ledgerResult(raw,token,task){
+ const {results}=readResult(raw,token,task,'ledger')
+ const fail=()=>{throw Error('Неполный отчёт по проводкам. Повторите проверку в 1С.')}
+ if(task!=='ledger-ticket-1'||!results||Array.isArray(results)||typeof results.issue!=='string'||!results.values||typeof results.values!=='object'||Array.isArray(results.values))fail()
+ const {issue,values}=results,rows=[]
+ if(issue&&!Object.hasOwn(ledgerIssues,issue))fail()
+ const keys=['early','late','amount','revenue','balance','earlyLeft','lateLeft']
+ const labels=['количество по раннему сроку','количество по позднему сроку','сумма по счёту Товары','выручка','стоимость остатка','остаток по раннему сроку','остаток по позднему сроку']
+ for(const [step,[title,...expected]] of Object.entries(ledgerSteps)){
+  const v=values[step]
+  if(issue&&!Object.hasOwn(values,step))break
+  if(typeof v?.valid!=='boolean'||keys.some(k=>!Number.isFinite(v[k])))fail()
+  const errors=[]
+  if(!v.valid)errors.push('проверьте корреспонденцию счетов, товар и субконто срока годности')
+  keys.forEach((k,i)=>{if(v[k]!==expected[i])errors.push(labels[i]+' — '+v[k]+', ожидается '+expected[i])})
+  if(['post','repost'].includes(step)&&v.amount!==100)errors.push('определите среднюю по всем срокам товара')
+  if(errors.length)rows.push({ok:false,label:title+' · '+errors.join('. ')})
+  else rows.push({ok:true,label:title+' · по счёту Товары '+v.amount+' ₽, выручка '+v.revenue+' ₽, осталось '+(v.earlyLeft+v.lateLeft)+' шт. на '+v.balance+' ₽'})
+ }
+ rows.push({ok:!issue,label:issue?ledgerIssues[issue]:'При нехватке товара получен отказ с сообщением'})
+ return rows
+}

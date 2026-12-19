@@ -175,7 +175,7 @@ function courseStats(){
  return '<h3>Курс · '+c.done.length+'/'+all.length+' заданий</h3>'+meter(all)+'<p>Прочитано '+c.read.length+'/119 · Попыток '+c.history.length+' · Ошибок '+c.history.filter(x=>!x.ok).length+'</p>'+b('Разделы курса','campaign()')+'<details><summary>История курса</summary>'+c.history.slice().reverse().map(x=>{
  const t=all.find(t=>t[0]===x.id)
  return t?'<p>'+t[1]+' · '+(caseBook[t[0]]?.[0]||t[3])+(x.ok?' ✓':' ×')+(x.external?' · отчёт 1С':'')+(x.help?' · с разбором':'')+'</p>':''
- }).join('')+'</details>'+practiceSummary()+b('К проверкам в 1С','diagnostics()')+'<h3>Демолавка</h3>'
+ }).join('')+'</details>'+practiceSummary()+b('К проверкам в 1С','diagnostics()')+link('Бухучёт № 1 · '+practiceMark('ledger-ticket-1'),'ledgerPractice',1)+'<h3>Демолавка</h3>'
 }
 
 const diagnosticStatuses={ok:'✓ Проверено',fail:'Ошибка',missing:'Нет объекта',empty:'Нет данных',skip:'Не применяется',error:'Не удалось проверить'}
@@ -224,7 +224,7 @@ function diagnostics(ticket=0,focus=''){
  (ticket?'<p>Подобрано примеров — '+list.length+'. Каждый запускается отдельно. Настройки базы могут отличаться от полного условия билета.</p>':'')+
  list.map(([k,title])=>'<details class="brief" id="check-'+k+'"'+(focus===k?' open':'')+'><summary>'+title+' · <span class="practiceMark">'+practiceMark(k)+'</span></summary>'+practiceReading(k)+runPanel(k,k==='receipt'?'A':'O')+'</details>').join('')+'<h3>Бухгалтерский учёт</h3>'+b('Разобрать 16 билетов','ledgerPractice()')+'<h3>Обзор разделов</h3>'+
  '<p>Проверьте учебную базу или движения одного документа. Эта проверка не начисляет опыт и не засчитывает билет.</p>'+
- '<a href="checker/Eydar.epf?v=9" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=9" download>Код проверки</a>'+
+ '<a href="checker/Eydar.epf?v=10" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=10" download>Код проверки</a>'+
  '<ol><li>В учебной копии откройте Eydar.epf через «Файл → Открыть» в 1С:Предприятии.</li><li>Для обзора оставьте оба поля пустыми. Для проверки документа укажите его полный номер и имя из Конфигуратора, например ПриходнаяНакладная или НачислениеЗарплаты.</li><li>Нажмите «Диагностика разделов» и сохраните JSON. Он содержит имена объектов, статусы и счётчики.</li></ol>'+
  '<label>Загрузить отчёт <input type="file" accept=".json,application/json" onchange="openDiagnostic(this)"></label>'+
  '<section id="diagnostic" aria-live="polite"></section><p>Проверяется наличие объектов и базовые свойства движений. Пустой раздел может быть нормой для каркаса. Суммы начислений, маршруты и поведение интерфейса требуют отдельных сценариев. Отчёт остаётся в браузере до выхода с экрана.</p>')
@@ -254,7 +254,7 @@ const inspectionScope={
 function runPanel(task='receipt',section='A'){
  if(section==='B'&&task==='expiry')task='ledger-expiry'
  const {runner,minVersion}=planFor(task,section,'')
- const brief={supply:supplyBrief,batches:batchBrief,stock:operationalBrief,warehouses:operationalBrief,money:moneyBrief,detail:detailBrief}[runner]
+ const brief={supply:supplyBrief,batches:batchBrief,stock:operationalBrief,warehouses:operationalBrief,money:moneyBrief,detail:detailBrief,ledger:ledgerBrief}[runner]
  const args="'"+task+"','"+section+"'"
  const last=typeof s!=='undefined'&&s?.course?.lastChecker
  const note=Number.isSafeInteger(last)?(last<minVersion?'Обновите обработку. ':'')+'Последний отчёт · v'+last:'Если версия уже подходит, повторно скачивать обработку не нужно.'
@@ -293,10 +293,16 @@ async function uploadRun(input,task,section){
   const token=s.course.practiceTokens?.[task]
   let html
   const {runner}=planFor(task,section,'')
-  const verify={supply:supplyResult,batches:batchResult,stock:operationalResult,warehouses:operationalResult,money:moneyResult,detail:detailResult}[runner]
+  const verify={supply:supplyResult,batches:batchResult,stock:operationalResult,warehouses:operationalResult,money:moneyResult,detail:detailResult,ledger:ledgerResult}[runner]
   if(verify){
    const rows=verify(raw,token,task)
    rememberPractice(s.course,task,rows.every(r=>r.ok),data.version)
+   if(runner==='ledger'){
+    const review=document.getElementById('ledgerReview')
+    if(review)review.hidden=false
+    const status=document.getElementById('ledgerStatus')
+    if(status)status.textContent=practiceMark(task)
+   }
    html=rows.map(({ok,label})=>'<p class="'+(ok?'':'error')+'">'+(ok?'✓ ':'✗ ')+esc(label)+'</p>').join('')
    html+=rows.every(r=>r.ok)?'<b>Контрольный пример пройден.</b>':'<p>Проверьте подготовку базы и решение и повторите тест с тем же заданием.</p>'
   }else if(runner==='inspect'){
@@ -390,7 +396,13 @@ function ledgerPractice(n=1){
  '<h3>№ '+n+' · '+title+'</h3><p>Учебный сценарий по своду от 03.11.2021. Разбираем часть билета без зачёта и XP.</p>'+
  '<h4>1. Изучите связанные приёмы</h4>'+readings+
  '<h4>2. Подготовьте учебную копию</h4><p>'+(n===5?'':'Реализуйте документ «Операция» для ручных проводок. Учитывайте эти записи при расчёте остатков и оборотов. ')+task+'</p>'+
- '<h4>3. Получите отчёт из 1С</h4><p>Обработка показывает наличие планов счетов и регистров бухгалтерии. Она пока не сверяет суммы, субконто и отчёт по этому билету.</p>'+runPanel(id,'B')+
+ '<h4>3. Получите отчёт из 1С</h4>'+(n===1?'<p id="ledgerStatus">'+practiceMark(id)+'</p>':'<p>Обработка показывает наличие планов счетов и регистров бухгалтерии. Она пока не сверяет суммы, субконто и отчёт по этому билету.</p>')+runPanel(id,'B')+
  '<h4>4. Сопоставьте проводки и отчёт</h4><p>Разбор откроется после загрузки отчёта из 1С.</p><details id="ledgerReview" hidden><summary>Что должно получиться</summary><p>'+expected+'</p></details>'+
  (n>1?link('‹ Предыдущий билет','ledgerPractice',n-1):'')+(n<16?link('Следующий билет ›','ledgerPractice',n+1):b('К проверкам в 1С','diagnostics()')))
+}
+
+function ledgerBrief(){
+ return '<p>Реализуйте проведение обеих накладных по B09. Вводить пачки вручную не нужно. Обработка создаёт новый товар, заполняет приход в обратном порядке сроков и продаёт по одной пачке за 110 ₽. Затем отменяет вторую продажу и пробует продать сразу две.</p>'+
+ '<details><summary>Какие объекты использует проверка</summary><p>План счетов и регистр бухгалтерии с корреспонденцией — Управленческий. Счета Товары, Поставщики, Покупатели, ПрибылиУбытки. Ресурсы Сумма и Количество. ПВХ ВидыСубконто с элементами Номенклатура и СрокиГодности. В СписокНоменклатуры приходной накладной добавьте СрокГодности типа Дата. Для отказа укажите товар и причину нехватки в сообщении.</p></details>'+
+ '<p><b>Только для отдельной учебной базы.</b> Обработка отменяет транзакцию. Файлы и обращения к внешним системам могут сохраниться. Проверяются проводки и остатки. Отчёт B10 и ручные операции сверяйте отдельно.</p>'
 }
