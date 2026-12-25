@@ -25,7 +25,7 @@ function home(){
  draw(`<section class="title"><svg width="225" height="60" viewBox="0 0 240 60" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 34h80l21 14 18-44 18 44 21-14h80M40 34l9-4 8 4-8 4zM200 34l-9-4-8 4 8 4zM68 34l17-7 35 26 35-26 17 7M94 15l26 14 26-14-26 41z"/><path fill="#66e5cc" d="M120 15l6 15-6 10-6-10z"/></svg>
  <h1>Легенда<br><span>об Эйдаре</span></h1>
  <div class="sub">Хранители Равновесия</div>${ornament}
- <nav>${b(icon('start')+'Начать приключение','difficulty()','primary')}${b(icon('play')+'Продолжить',s?(s.course.last?'resumeLevel(currentLevel())':'resume()'):'')}${b(icon('book')+'Путь обучения','campaign()')}${b(icon('book')+'Великий архив','archive()')}${b(icon('settings')+'Настройки','settings()')}</nav></section>
+ <nav>${b(icon('start')+'Начать приключение','difficulty()','primary')}${b(icon('play')+'Продолжить',s?(s.course.last?'active=true;goNext()':'resume()'):'')}${b(icon('book')+'Путь обучения','campaign()')}${b(icon('book')+'Великий архив','archive()')}${b(icon('settings')+'Настройки','settings()')}</nav></section>
  ${music.button()}<footer>ДЕМО • Подготовка к 1С:Специалист</footer>`,'home')
 }
 function bar(){
@@ -36,14 +36,14 @@ function difficulty(){
  page('Выберите сложность',modes.map((m,i)=>b('<b>'+m+'</b>　'+['Теория открыта, две подсказки','Сюжет и подсказки по запросу','Одна подсказка, отбор внутри Остатки','О формате и билетах'][i],'start('+i+')','row '+(i===1?'primary':''))).join('')+(s?'<p>Новая игра заменит текущий прогресс после подтверждения.</p>':''))
 }
 function start(i){
- if(i===3)return page('Пробный экзамен','<p>Режим откроется после загрузки в проект проверенных билетов и регламента. Демонстрационные упражнения не дают экзаменационной оценки.</p>'+b('К режимам','difficulty()'))
+ if(i===3)return page('Пробный экзамен','<p>Для тех, кто уже готовится к экзамену: откроются все билеты и экзамен Морока, пройденное сохранится. Это тренировка, экзаменационную оценку игра не ставит.</p>'+b('Открыть все билеты','openTickets()','primary')+b('К режимам','difficulty()'))
  if(s&&!confirm('Заменить текущее сохранение?'))return
  s=fresh(i);save();resume()
 }
 function resume(){
  music.scene(s.intro===1?1:0)
  active=true
- if(s.intro===2)return resumeLevel(currentLevel())
+ if(s.intro===2)return goNext()
  const first=!s.intro
  page(first?'Раскол Сердца':'Первый след',face(first?2:1)+'<h3>'+people[first?2:1]+'</h3><p>'+(first?'Эйрен, проснись! Это я, Люми. Морок заточил душу в древнем механизме. Сердце Равновесия раскололось, а его искра зажглась у тебя на руке. Видишь знаки на бересте?':'Ты читаешь руны Архитекторов. Я Орвен, хранитель Архива. В книге пропала первая запись. Начнём с наруча, а потом отправимся к Мире.')+'</p>'+b(first?'Вижу. Кто их оставил?':'К Орвену в Архив','s.intro++;save();resume()','primary'))
 }
@@ -58,7 +58,7 @@ function visit(i){
  if(i>2){
  const mentor=[5,5,7,6,1,8][i-3]
  const quote=['У каждой руны есть место. У каждого запроса — цена.','Сначала измерь. Потом берись за молот.','Сведём дебет с кредитом до последней монеты.','Здесь одна запись способна изменить прошлое.','За зеркалом работает сервер. Различай, по какую сторону исполняется код.','Всякий ученик умеет сотворить заклинание. Но лишь мастер знает, что случится, когда его произнесут двое одновременно.'][i-3]
- return page(n,face(mentor)+'<h3>'+people[mentor]+'</h3><p>'+quote+'</p>'+(i===8?'<p>Комплексная глава в разработке</p>':link('Уроки · '+who,'branch',({3:'A',4:'A',5:'B',6:'R',7:'F'})[i]))+b('На карту','world()'))}
+ return page(n,face(mentor)+'<h3>'+people[mentor]+'</h3><p>'+quote+'</p>'+(i===8?(examReady()?b('☠ Экзамен Морока','examHall()','primary'):'<p>Экзамен откроется после 24 уровней.</p>')+b('Подземелья билетов','dungeonHall()'):link('Уроки · '+who,'branch',({3:'A',4:'A',5:'B',6:'R',7:'F'})[i]))+b('На карту','world()'))}
  if(!s.visited.includes(id)){s.visited.push(id);save()}
  if(i===2&&s.step===ids.length)return victory()
  page(n,face(who)+'<h3>'+people[who]+'</h3><p>'+line+'</p>'+link('Курс · '+branches[i===2?'O':'A'][0],'branch',i===2?'O':'A')+(i===1?b('Наруч ученика','enterBrace()','primary')+link('Бизнес-процессы','branch','P'):'')+(i===2?'<h3>'+quest.name+'</h3><p>'+quest.goal+'</p>'+b(s.step?'Продолжить задание':'Принять задание','task()','primary'):i===1?b('Открыть книги','archive()'):b('К Мире','visit(2)')))
@@ -150,7 +150,7 @@ function stats(){
  page('Прогресс обучения',courseStats()+`<p>${s.step}/8 этапов · Ошибок ${s.log.filter(a=>!a.ok).length} · ${Math.floor(s.seconds/60)} мин ${s.seconds%60} с</p><p>Доля успешных попыток по темам. Самопроверка и подсказки учитываются отдельно при оценке самостоятельности.</p>`+ids.map((id,i)=>{
  const list=s.log.filter(a=>a.id===id),ok=list.filter(a=>a.ok),hard=list.length-ok.length>=2
  return b(tasks[id][0]+' · '+(list.length?Math.round(ok.length/list.length*100)+'% ('+ok.length+'/'+list.length+')':'—')+(hard?' · Повторить':ok.some(a=>!a.help)&&id!=='docs'?' · Без подсказок':''),i<=s.step?'task('+i+')':'','row')
- }).join('')+'<p>Официальных билетов и результатов экзамена пока нет. Готовность не оценена.</p><details><summary>История попыток</summary>'+s.log.slice().reverse().map(a=>'<p>'+new Date(a.time).toLocaleString('ru')+' · '+tasks[a.id][0]+(a.ok?' ✓':' ×')+(a.self?' · самопроверка':'')+(a.help?' · с помощью':'')+'</p>').join('')+'</details>')
+ }).join('')+'<p>Подземелья помогают тренироваться по билетам, но официальной оценки готовности игра не даёт.</p><details><summary>История попыток</summary>'+s.log.slice().reverse().map(a=>'<p>'+new Date(a.time).toLocaleString('ru')+' · '+tasks[a.id][0]+(a.ok?' ✓':' ×')+(a.self?' · самопроверка':'')+(a.help?' · с помощью':'')+'</p>').join('')+'</details>')
 }
 function settings(){
  page('Настройки и сохранения',music.panel()+b('Размер текста · '+(big?'крупный':'обычный'),'big=!big;document.body.classList.toggle(\'big\',big);settings()')+'<h3>Автосохранение</h3>'+(s?'<p>Эйрен · '+s.xp+' XP · '+modes[s.mode]+'</p>'+b('Экспорт JSON','downloadSave()')+b('Сбросить','resetGame()'):'<p>Нет сохранений</p>')+'<label>Импорт JSON <input type="file" accept=".json" onchange="restore(this)"></label>'+b(active?'Вернуться':'В меню',active?'resume()':'home()'))
