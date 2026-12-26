@@ -154,6 +154,7 @@ function exercise(l,i){
  <details ontoggle="if(this.open)assisted=true"><summary>Подсказка Люми</summary><p>${hint}</p></details>
  ${runPanel(id,l[0])}
  ${l==='B2'?link('К проверке проводок · Билет № 1','ledgerPractice',1):''}
+ ${l==='F3'&&formChecksOpen?link('К проверке форм · Билет № 2','formsPractice',2):''}
  ${l==='P2'?link('К проверке процесса · Билет № 1','processPractice',1):''}
  ${l==='R2'?link('К проверке начислений · Билет № 1','payrollPractice',1):''}
  <details class="reader" ontoggle="if(this.open)assisted=true"><summary>Открыть урок · ${esc(library.sources[key].title.split(': ').pop())}</summary>${library.sources[key].body}</details>`)
@@ -198,7 +199,7 @@ function courseStats(){
  return '<h3>Курс · '+c.done.length+'/'+all.length+' заданий</h3>'+meter(all)+'<p>Прочитано '+c.read.length+'/119 · Попыток '+c.history.length+' · Ошибок '+c.history.filter(x=>!x.ok).length+'</p>'+b('Разделы курса','campaign()')+'<details><summary>История курса</summary>'+c.history.slice().reverse().map(x=>{
  const t=all.find(t=>t[0]===x.id)
  return t?'<p>'+t[1]+' · '+(caseBook[t[0]]?.[0]||t[3])+(x.ok?' ✓':' ×')+(x.external?' · отчёт 1С':'')+(x.help?' · с разбором':'')+'</p>':''
- }).join('')+'</details>'+practiceSummary()+b('К проверкам в 1С','diagnostics()')+ledgerCases.map((_,i)=>{const n=i+1,id='ledger-ticket-'+n;return link('Бухучёт № '+n+' · '+practiceMark(id),'ledgerPractice',n)}).join('')+Object.keys(payrollSpecs).map(n=>link('Расчёты № '+n+' · '+practiceMark('payroll-ticket-'+n),'payrollPractice',n)).join('')+Object.keys(processSpecs).map(n=>link('Бизнес-процесс № '+n+' · '+practiceMark('process-ticket-'+n),'processPractice',n)).join('')+'<h3>Демолавка</h3>'
+ }).join('')+'</details>'+practiceSummary()+b('К проверкам в 1С','diagnostics()')+ledgerCases.map((_,i)=>{const n=i+1,id='ledger-ticket-'+n;return link('Бухучёт № '+n+' · '+practiceMark(id),'ledgerPractice',n)}).join('')+Object.keys(payrollSpecs).map(n=>link('Расчёты № '+n+' · '+practiceMark('payroll-ticket-'+n),'payrollPractice',n)).join('')+Object.keys(processSpecs).map(n=>link('Бизнес-процесс № '+n+' · '+practiceMark('process-ticket-'+n),'processPractice',n)).join('')+(formChecksOpen?Object.keys(formSpecs).map(n=>link('Формы № '+n+' · '+practiceMark('forms-ticket-'+n),'formsPractice',n)).join(''):'<p>Проверка управляемых форм · в разработке</p>')+'<h3>Демолавка</h3>'
 }
 
 const diagnosticStatuses={ok:'✓ Проверено',fail:'Ошибка',missing:'Нет объекта',empty:'Нет данных',skip:'Не применяется',error:'Не удалось проверить'}
@@ -247,7 +248,7 @@ function diagnostics(ticket=0,focus=''){
  (ticket?'<p>Подобрано примеров — '+list.length+'. Каждый запускается отдельно. Настройки базы могут отличаться от полного условия билета.</p>':'')+
  list.map(([k,title])=>'<details class="brief" id="check-'+k+'"'+(focus===k?' open':'')+'><summary>'+title+' · <span class="practiceMark">'+practiceMark(k)+'</span></summary>'+practiceReading(k)+runPanel(k,k==='receipt'?'A':'O')+'</details>').join('')+'<h3>Бухгалтерский учёт</h3>'+b('Разобрать 16 билетов','ledgerPractice()')+'<h3>Обзор разделов</h3>'+
  '<p>Проверьте учебную базу или движения одного документа. Эта проверка не начисляет опыт и не засчитывает билет.</p>'+
- '<a href="checker/Eydar.epf?v=15" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=15" download>Код проверки</a>'+
+ '<a href="checker/Eydar.epf?v=16" download="Eydar.epf">Скачать обработку «Эйдар»</a> · <a href="checker/Eydar/Forms/Check/Ext/Form/Module.bsl?v=16" download>Код проверки</a>'+
  '<ol><li>В учебной копии откройте Eydar.epf через «Файл → Открыть» в 1С:Предприятии.</li><li>Для обзора оставьте оба поля пустыми. Для проверки документа укажите его полный номер и имя из Конфигуратора, например ПриходнаяНакладная или НачислениеЗарплаты.</li><li>Нажмите «Диагностика разделов» и сохраните JSON. Он содержит имена объектов, статусы и счётчики.</li></ol>'+
  '<label>Загрузить отчёт <input type="file" accept=".json,application/json" onchange="openDiagnostic(this)"></label>'+
  '<section id="diagnostic" aria-live="polite"></section><p>Проверяется наличие объектов и базовые свойства движений. Пустой раздел может быть нормой для каркаса. Суммы начислений, маршруты и поведение интерфейса требуют отдельных сценариев. Отчёт остаётся в браузере до выхода с экрана.</p>')
@@ -277,7 +278,7 @@ const inspectionScope={
 function runPanel(task='receipt',section='A'){
  if(section==='B'&&task==='expiry')task='ledger-expiry'
  const {runner,minVersion}=planFor(task,section,'')
- const brief={supply:supplyBrief,batches:batchBrief,stock:operationalBrief,warehouses:operationalBrief,money:moneyBrief,detail:detailBrief,ledger:ledgerBrief,payroll:payrollBrief,process:processBrief}[runner]
+ const brief={supply:supplyBrief,batches:batchBrief,stock:operationalBrief,warehouses:operationalBrief,money:moneyBrief,detail:detailBrief,ledger:ledgerBrief,payroll:payrollBrief,process:processBrief,forms:formsBrief}[runner]
  const args="'"+task+"','"+section+"'"
  const last=typeof s!=='undefined'&&s?.course?.lastChecker
  const note=Number.isSafeInteger(last)?(last<minVersion?'Обновите обработку. ':'')+'Последний отчёт · v'+last:'Если версия уже подходит, повторно скачивать обработку не нужно.'
@@ -316,7 +317,7 @@ async function uploadRun(input,task,section){
   const token=s.course.practiceTokens?.[task]
   let html
   const {runner}=planFor(task,section,'')
-  const verify={supply:supplyResult,batches:batchResult,stock:operationalResult,warehouses:operationalResult,money:moneyResult,detail:detailResult,ledger:ledgerResult,payroll:payrollResult,process:processResult}[runner]
+  const verify={supply:supplyResult,batches:batchResult,stock:operationalResult,warehouses:operationalResult,money:moneyResult,detail:detailResult,ledger:ledgerResult,payroll:payrollResult,process:processResult,forms:formsResult}[runner]
   if(verify){
    const rows=verify(raw,token,task)
    rememberPractice(s.course,task,rows.every(r=>r.ok),data.version)
@@ -325,7 +326,7 @@ async function uploadRun(input,task,section){
     const status=document.getElementById('ledgerStatus')
     if(status)status.textContent=practiceMark(task)
    }
-   if(runner==='payroll'||runner==='process')document.getElementById(runner+'Status').textContent=practiceMark(task)
+   if(['payroll','process','forms'].includes(runner))document.getElementById(runner+'Status').textContent=practiceMark(task)
    html=rows.map(({ok,label})=>'<p class="'+(ok?'':'error')+'">'+(ok?'✓ ':'✗ ')+esc(label)+'</p>').join('')
    html+=rows.every(r=>r.ok)?'<b>Контрольный пример пройден.</b>':'<p>Проверьте подготовку базы и решение и повторите тест с тем же заданием.</p>'
   }else if(runner==='inspect'){
@@ -445,6 +446,23 @@ function payrollBrief(task){
  return '<p>Обработка сама создаст сотрудников, графики и документы. Каждое проверяемое начисление она перепроведёт, отменит и проведёт снова.</p><ol>'+spec.story.map(x=>'<li>'+x+'</li>').join('')+'</ol>'+
  '<details><summary>Как подготовить базу</summary><p>Документ НачислениеЗарплаты, в табличной части Сотрудник, ВидРасчета, ДатаНачала, ДатаОкончания, а для нужных задач Подразделение, график и Размер. Обработка пишет дату окончания без времени, конец дня добавьте при проведении. В регистрах расчёта измерение Сотрудник и ресурс Результат. Регистр сведений ГрафикиРаботы с датой и часами. Виды расчёта должны быть предопределёнными. '+spec.setup+'</p></details>'+
  '<p><b>Запускайте только в отдельной учебной копии.</b> Изменения отменяются вместе с транзакцией, файлы и внешние вызовы могут сохраниться. Проверяются записи регистров. Отчёт билета'+(spec.skip?' и '+spec.skip:'')+' сверьте отдельно.</p>'
+}
+function formsPractice(n=2){
+ const id='forms-ticket-'+n,room=dungeons[n-1].rooms.F,all=Object.keys(formSpecs).map(Number),i=all.indexOf(n)
+ page(branches.F[1],b('‹ Путь обучения','campaign()')+'<label>Управляемые формы <select onchange="formsPractice(Number(this.value))">'+
+ all.map(k=>'<option value="'+k+'"'+(k===n?' selected':'')+'>№ '+k+' · '+formSpecs[k].title+'</option>').join('')+'</select></label>'+
+ '<h3>№ '+n+' · '+formSpecs[n].title+'</h3><p>Учебный сценарий по своду от 03.11.2021. '+sealNote(n,'F')+'</p>'+
+ '<h4>1. Изучите связанные приёмы</h4>'+room.l.split(' ').map(k=>'<details><summary>'+k+' · '+shortTitle(k)+'</summary><section class="reader">'+library.sources[k].body+'</section></details>').join('')+
+ b('Комната форм билета № '+n,'dungeonRoom('+n+",'F')")+
+ '<h4>2. Получите отчёт из 1С</h4><p id="formsStatus">'+practiceMark(id)+'</p>'+runPanel(id,'F')+
+ '<h4>3. Проверьте глазами</h4><p>Этого обработка не видит. Откройте базу и убедитесь сами:</p><ul>'+formSpecs[n].eyes.map(x=>'<li>'+x+'</li>').join('')+'</ul>'+
+ (i?link('‹ Предыдущий билет','formsPractice',all[i-1]):'')+(i<all.length-1?link('Следующий билет ›','formsPractice',all[i+1]):b('К проверкам в 1С','diagnostics()')))
+}
+function formsBrief(task){
+ const {story,setup,run}=formProfiles[task].spec
+ return '<p>Обработка опишет объекты и устройство форм'+(run?' и выполнит пример в базе':'')+'. Оценку поставит игра.</p><ol>'+story.map(x=>'<li>'+x+'</li>').join('')+'</ol>'+
+ '<details><summary>Как подготовить базу</summary><p>'+setup+'</p></details>'+
+ '<p><b>Запускайте только в отдельной учебной копии.</b> '+(run?'Изменения отменяются вместе с транзакцией, файлы и внешние вызовы могут сохраниться. ':'')+'Формы создаются без показа, но код их события «При создании на сервере» выполнится. В отчёт попадут имена объектов, реквизитов и элементов форм, а значений из вашей базы там не будет.</p>'
 }
 function processPractice(n=1){
  const id='process-ticket-'+n,room=dungeons[n-1].rooms.P,all=Object.keys(processSpecs).map(Number),i=all.indexOf(n)

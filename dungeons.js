@@ -306,12 +306,14 @@ function dungeonCheck(n,k){
  if(k==='O')return b('Проверить решение в 1С','diagnostics('+n+')')
  if(k==='B'&&Object.hasOwn(ledgerProfiles,'ledger-ticket-'+n))return b('Проверить проводки в 1С','ledgerPractice('+n+')')
  if(k==='R')return b('Проверить начисления в 1С','payrollPractice('+n+')')
+ if(k==='F'&&!formChecksOpen)return '<p>Проверка форм в 1С · в разработке. Пока сверяйте решение с разбором.</p>'
+ if(k==='F'&&Object.hasOwn(formSpecs,n))return b('Проверить формы в 1С','formsPractice('+n+')')
  if(k==='P'&&Object.hasOwn(processSpecs,n))return b('Проверить процесс в 1С','processPractice('+n+')')
  return '<p>Автопроверки в 1С для этой комнаты пока нет. Сверяйте решение с разбором.</p>'
 }
 function sealLine(n,k){
  const all=sealTasks(n,k).length
- return !all?'1С · проверки пока нет':sealed(n,k)?'◉ Печать 1С получена':'1С · '+(all>1?'примеры '+checksPassed(n,k)+'/'+all:'испытание ждёт')
+ return !all?(k==='F'?'1С · проверка в разработке':'1С · проверки пока нет'):sealed(n,k)?'◉ Печать 1С получена':'1С · '+(all>1?'примеры '+checksPassed(n,k)+'/'+all:'испытание ждёт')
 }
 function trialPanel(n,k){
  return '<section class="brief"><h3>Испытание в 1С</h3>'+(sealTasks(n,k).length?'<p>'+sealLine(n,k)+(sealed(n,k)?'':'. Награда — печать на билете и +'+rewards.practice+' XP')+'. Испытание можно отложить: на двери и стража оно не влияет.</p>':'')+dungeonCheck(n,k)+'</section>'
